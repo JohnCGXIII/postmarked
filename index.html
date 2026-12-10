@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Postmarked Live</title>
+<link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/* Postmarked, live edition: same airmail look; the picture is a live Mapillary street-level view you can rotate and walk */
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f1,#11161c);--ink:light-dark(#15191e,#eef0f2);--mute:light-dark(#5b6470,#9ba6b2);--card:light-dark(#ffffff,#1a2129);--line:light-dark(#e4ded0,#2e3843);--red:#d3242c;--blue:light-dark(#1c4aa6,#7aa2ff);--sea:light-dark(#b8d7e5,#122434);--land:light-dark(#fbf8f1,#36424f);--border:light-dark(#bdb196,#5d6a7a);--grat:light-dark(rgba(28,74,166,.14),rgba(160,190,255,.09))}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
+button,input{font:inherit;color:inherit}
+button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.air{background:repeating-linear-gradient(-45deg,var(--red) 0 12px,#fff 12px 18px,#1c4aa6 18px 30px,#fff 30px 36px)}
+header{position:relative;z-index:6;background:var(--card)}
+.bar{display:flex;align-items:center;gap:10px 18px;padding:8px max(16px,2vw);flex-wrap:wrap}
+h1{margin:0;display:flex;align-items:center;gap:9px;font-weight:800;font-size:25px;line-height:1;font-stretch:78%}
+h1 svg{width:30px;height:30px;color:var(--red)}
+.stats{margin-left:auto;display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;font-size:14px;color:var(--mute)}
+.stats b{color:var(--ink);font-size:18px;font-weight:800;margin-left:5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.dots{display:inline-flex;gap:5px;margin-left:8px;vertical-align:middle}
+.dots i{width:10px;height:10px;border-radius:50%;border:2px solid var(--border)}
+.dots i.on{background:var(--red);border-color:var(--red)}
+.dots i.cur{border-color:var(--ink)}
+.chip{min-height:34px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:17px;background:transparent;cursor:pointer;font-weight:700;font-size:14px}
+.strip{height:6px}
+main{position:relative;overflow:hidden;background:#0c0f12}
+#pano{position:absolute;inset:0}
+.load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:16px;background:#0c0f12;color:#e8ecef;text-align:center;font-size:15px;z-index:2}
+.load[hidden]{display:none}
+.lbar{width:min(280px,64vw);height:8px;border-radius:4px;background:#262c34;overflow:hidden}
+.lbar i{display:block;height:100%;width:30%;animation:slide 1.2s linear infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.tools{position:absolute;left:16px;top:16px;display:flex;flex-direction:column;gap:6px;z-index:2}
+.tools button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:rgba(12,15,18,.78);color:#fff;cursor:pointer;font-weight:600;font-size:14px}
+.dock{position:absolute;right:16px;bottom:24px;width:340px;height:262px;display:grid;grid-template-rows:minmax(0,1fr) auto;border-radius:14px;overflow:hidden;background:var(--card);box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:.9;z-index:3;transition:width .22s ease,height .22s ease,opacity .2s}
+@media (hover:hover) and (min-width:601px){.dock:hover,.dock.hold{width:min(700px,calc(100% - 32px));height:min(500px,calc(100% - 40px));opacity:1}}
+.mapbox{position:relative;background:var(--sea)}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+.sea{fill:var(--sea)}
+.grat{fill:none;stroke:var(--grat);stroke-width:1;vector-effect:non-scaling-stroke}
+.c{fill:var(--land);stroke:var(--border);stroke-width:.7;vector-effect:non-scaling-stroke}
+.c:hover{fill:color-mix(in srgb,var(--land),var(--blue) 12%)}
+.rt0{fill:none;stroke:var(--card);opacity:.95}
+.rt1{fill:none;stroke:var(--red)}
+.rt2{fill:none;stroke:#1c4aa6}
+.pin circle{stroke:#fff}
+.pin.g circle{fill:#1c4aa6}
+.pin.a circle{fill:var(--red)}
+.pin .dot{fill:#fff;stroke:none}
+.pin text{fill:var(--ink);stroke:var(--card);paint-order:stroke;text-anchor:middle;font-weight:800}
+.mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;font-size:14px;pointer-events:none}
+.mapmsg[hidden]{display:none}
+.ctry{position:absolute;left:10px;top:10px;padding:4px 9px;border-radius:7px;background:var(--card);font-size:13px;font-weight:700;pointer-events:none;white-space:nowrap}
+.ctry:empty{display:none}
+.dockbar{display:flex;gap:8px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
+.primary{flex:1;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--red);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
+.primary:disabled{background:var(--line);color:var(--mute);cursor:default}
+.ghost{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:transparent;font-weight:600;cursor:pointer;white-space:nowrap}
+#close,.fab{display:none}
+main.reveal .dock{left:0;top:0;right:0;bottom:0;width:auto;height:auto;border-radius:0;opacity:1;transform:none;transition:none;box-shadow:none}
+main.reveal .dockbar,main.reveal .fab,main.reveal .ctry,main.reveal .tools{display:none}
+main.peek .dock{opacity:0;pointer-events:none}
+.env{position:absolute;left:16px;bottom:16px;width:min(410px,calc(100% - 32px));padding:6px;border-radius:14px;box-shadow:0 12px 34px rgba(0,0,0,.35);z-index:4}
+.env[hidden]{display:none}
+.in{background:var(--card);border-radius:9px;padding:16px}
+.card .in{display:grid;grid-template-columns:116px minmax(0,1fr);gap:4px 16px;align-items:start}
+.pm{color:var(--red);font-family:'Special Elite','Courier New',monospace;transform:rotate(-8deg)}
+.pm svg{display:block;width:100%;height:auto}
+.stamp{animation:stamp .45s cubic-bezier(.2,1.5,.4,1)}
+@keyframes stamp{from{transform:scale(1.7) rotate(-20deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.stamp{animation:none}.dock{transition:none}}
+.near{margin:0;color:var(--mute);font-size:13px}
+h2{margin:2px 0 10px;font-weight:800;font-size:27px;line-height:1.05;font-stretch:82%;text-wrap:balance}
+.nums{display:flex;gap:6px 22px;flex-wrap:wrap}
+.nums b{display:block;font-size:22px;font-weight:800;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums}
+.nums span{font-size:13px;color:var(--mute)}
+.meter{grid-column:1/-1;height:8px;margin:14px 0 4px;border-radius:4px;background:var(--line);overflow:hidden}
+.meter i{display:block;height:100%;border-radius:4px;background:#1c4aa6;transition:width .6s ease}
+.yours{grid-column:1/-1;margin:4px 0 0;font-size:13px;color:var(--mute)}
+.acts{grid-column:1/-1;display:flex;gap:8px;margin-top:12px}
+.end{top:16px;bottom:auto;max-height:calc(100% - 32px);overflow:auto}
+.end h2{font-size:46px;margin:0}
+.end h2 small{font-size:17px;font-weight:600;color:var(--mute);font-stretch:100%}
+.estats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.estats b{display:block;font-size:19px;font-weight:800;white-space:nowrap}
+.estats span{font-size:13px;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:7px 4px;border-top:1px solid var(--line);vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td:first-child{color:var(--red);font-weight:800;width:1.6em}
+.keybox{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:8;background:var(--bg)}
+.keybox[hidden]{display:none}
+.keybox .env{position:static;width:min(460px,100%)}
+.keybox h2{font-size:32px}
+.keybox p{margin:0 0 12px;font-size:15px}
+.keybox input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:16px;margin-bottom:10px}
+.err{color:var(--red);font-weight:600}
+@media (max-width:600px){
+ h1{font-size:21px}h1 svg{width:24px;height:24px}
+ .stats{gap:6px 12px;font-size:13px}.stats b{font-size:16px}.best{display:none}
+ .dock{left:0;right:0;bottom:0;width:auto;height:64%;border-radius:16px 16px 0 0;opacity:1;transform:translateY(105%);transition:transform .25s ease}
+ .dock.open{transform:none}
+ #close{display:block}
+ .fab{display:block;position:absolute;right:16px;bottom:24px;min-height:52px;padding:0 22px;border:0;border-radius:26px;background:var(--red);color:#fff;font-weight:800;font-size:16px;box-shadow:0 8px 22px rgba(0,0,0,.45);cursor:pointer;z-index:2}
+ .env{left:0;right:0;bottom:0;width:auto;border-radius:16px 16px 0 0;max-height:58%;overflow:auto;padding:6px 6px 0}
+ .end{top:auto;bottom:0;max-height:72%}
+ .card .in{grid-template-columns:84px minmax(0,1fr)}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="bar">
+  <h1><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="20" cy="20" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20h7M29 20h7" stroke="currentColor" stroke-width="3"/></svg>Postmarked</h1>
+  <div class="stats">
+   <span>Round<b id="rn">1</b><span class="dots" id="dots"></span></span>
+   <span>Score<b id="sc">0</b></span>
+   <span class="best">Best<b id="bs">–</b></span>
+   <button class="chip" id="unit" title="Switch distance units">km</button>
+   <button class="chip" id="keybtn" title="Change Mapillary token">Key</button>
+  </div>
+ </div>
+ <div class="air strip"></div>
+</header>
+<main id="main">
+ <div id="pano"></div>
+ <div class="load" id="load"><div class="lbar"><i class="air"></i></div><span id="ltxt">Finding a random spot on Earth…</span></div>
+ <div class="tools"><button id="home">Back to start</button></div>
+ <section class="dock" id="dock" aria-label="World map">
+  <div class="mapbox">
+   <svg id="map" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"><rect class="sea" width="1000" height="560"/><g id="zg"><path class="grat"/><g id="lands"></g></g><g id="ov"></g></svg>
+   <div class="mapmsg" id="mapmsg">Loading the world map…</div>
+   <span class="ctry" id="ctry"></span>
+  </div>
+  <div class="dockbar"><button class="ghost" id="close">Back to view</button><button class="primary" id="guess" disabled>Place a pin on the map</button></div>
+ </section>
+ <button class="fab" id="openmap">Guess on map</button>
+ <section class="env air card" id="card" hidden>
+  <div class="in">
+   <div class="pm" id="pm"></div>
+   <div>
+    <p class="near">You were near</p>
+    <h2 id="place"></h2>
+    <div class="nums"><div><b id="dist"></b><span>from your pin</span></div><div><b id="pts"></b><span>points</span></div></div>
+   </div>
+   <div class="meter"><i id="meter"></i></div>
+   <p class="yours" id="yours"></p>
+   <div class="acts"><button class="ghost" id="peek">Look again</button><button class="primary" id="next">Next postcard</button></div>
+  </div>
+ </section>
+ <section class="env air end" id="end" hidden>
+  <div class="in">
+   <p class="near">Final score</p>
+   <h2><span id="tot"></span> <small>of 25,000</small></h2>
+   <div class="estats" id="estats"></div>
+   <table><tbody id="rows"></tbody></table>
+   <div class="acts"><button class="ghost" id="copy">Copy result</button><button class="primary" id="again">New game</button></div>
+  </div>
+ </section>
+ <div class="keybox" id="keybox" hidden>
+  <form class="env air" id="keyform"><div class="in">
+   <h2>Mapillary token</h2>
+   <p>Street views load from Mapillary. Paste a client token from mapillary.com/dashboard/developers (free). It's saved in this browser only.</p>
+   <input id="keyin" autocomplete="off" spellcheck="false" placeholder="MLY|…">
+   <p class="err" id="keyerr"></p>
+   <button class="primary" style="width:100%">Start playing</button>
+  </div></form>
+ </div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+{
+const N=5,MAXP=5000,KEY='postmarked-live',MW=1000;
+// Paste your Mapillary client token here so friends can play without their own (client tokens are meant to be public).
+const BUILTIN_KEY='MLY|29687347454194217|a31c1480af40a0b9e5cffdb1f5951a49';
+// Regions with dense Street View coverage: [latMin, latMax, lonMin, lonMax, weight]
+const REGIONS=[[30,48,-123,-75,6],[43,54,-123,-64,2],[17,30,-110,-90,2],[-30,-5,-55,-35,3],[-40,-25,-68,-58,2],[-42,-20,-73,-69,1],[2,10,-77,-72,1],[-15,-5,-80,-72,1],[36,60,-9,25,7],[55,70,5,30,2],[50,60,30,60,2],[36,41,27,44,1],[31,43,130,145,2],[34,38,126,129,1],[22,25,120,121.8,1],[7,20,98,105,1],[-8,6,100,115,2],[7,18,120,126,1],[10,30,72,88,1],[-34,-23,18,32,2],[-4,4,34,41,1],[-38,-20,115,153,3],[-46,-35,168,178,1],[44,52,-5,8,1],[63,66,-24,-14,1]];
+const $=id=>document.getElementById(id);
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let store={};try{store=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+const main=$('main'),dock=$('dock');
+let S=null,viewer=null;
+const total=()=>S.results.reduce((s,r)=>s+r.p,0);
+const R=6371.0088,rad=Math.PI/180;
+const dist=(a,b)=>{const dLat=(b[1]-a[1])*rad,dLon=(b[0]-a[0])*rad,h=Math.sin(dLat/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(h)))};
+const points=d=>d<0.05?MAXP:Math.round(MAXP*Math.exp(-d/1500));
+const dfmt=d=>{const mi=store.unit==='mi',v=mi?d*0.621371:d;return (v<1?'under 1':fmt(v))+(mi?' mi':' km')};
+
+/* Mapillary token + loading */
+function askKey(msg){$('keybox').hidden=false;$('keyin').value=store.key||'';$('keyerr').textContent=msg||'';$('keyin').focus()}
+$('keyform').onsubmit=e=>{e.preventDefault();const k=$('keyin').value.trim();if(k)store.key=k;else delete store.key;save();location.reload()};
+$('keybtn').onclick=()=>askKey();
+function loadViewer(){
+  const key=store.key||BUILTIN_KEY;
+  if(!key)return askKey();
+  if(!window.mapillary)return askKey('The street-view player could not load. Check your connection.');
+  try{viewer=new mapillary.Viewer({accessToken:key,container:'pano',component:{cover:false,sequence:false,image:true,direction:true,zoom:true}})}catch(e){return askKey('Mapillary refused that token.')}
+  newGame();
+}
+const api=async(bbox,pano)=>{
+  const u=`https://graph.mapillary.com/images?access_token=${encodeURIComponent(store.key||BUILTIN_KEY)}&fields=id,computed_geometry,is_pano&limit=20&bbox=${bbox.join(',')}${pano?'&is_pano=true':''}`;
+  const r=await fetch(u);if(r.status===401||r.status===403){askKey('Mapillary refused that token.');throw new Error('auth')}
+  if(!r.ok)throw new Error(r.status);return (await r.json()).data||[];
+};
+function randomPoint(){
+  const tot=REGIONS.reduce((s,r)=>s+r[4],0);let x=Math.random()*tot,r=REGIONS[0];
+  for(const g of REGIONS){if((x-=g[4])<0){r=g;break}}
+  return {lat:r[0]+Math.random()*(r[1]-r[0]),lng:r[2]+Math.random()*(r[3]-r[2])};
+}
+async function tryOnce(pano){
+  const p=randomPoint(),h=0.05,bbox=[p.lng-h,p.lat-h,p.lng+h,p.lat+h];
+  const list=(await api(bbox,pano)).filter(x=>x.computed_geometry);
+  if(!list.length)throw new Error('empty');
+  const x=list[Math.floor(Math.random()*list.length)],[lon,lat]=x.computed_geometry.coordinates;
+  return {pano:x.id,lat,lon};
+}
+async function findSpot(){
+  for(let wave=0;wave<12;wave++){
+    try{return await Promise.any(Array.from({length:6},()=>tryOnce(wave<6)))}catch(e){if(e&&e.message==='auth')throw e}
+  }
+  throw new Error('none');
+}
+async function startRound(){
+  $('load').hidden=false;$('ltxt').textContent='Finding a random spot on Earth…';
+  try{
+    if(!S.locs[S.round])S.locs[S.round]=await findSpot();
+    await viewer.moveTo(S.locs[S.round].pano);
+    $('load').hidden=true;
+  }catch(e){if(e&&e.message==='auth')return;$('ltxt').textContent='Still looking for street imagery…';setTimeout(startRound,600)}
+}
+$('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)viewer.moveTo(L.pano).catch(()=>{})};
+
+/* map */
+let proj,feats=[],T=null,zoom=null,svg=null,ov=null,MH=560,mapReady=false;
+async function initMap(){
+  const msg=$('mapmsg');
+  let topo=null;
+  try{topo=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json')).json()}catch(e){}
+  if(!topo||!window.d3){msg.textContent='The world map could not load. Check your connection, then reload.';return}
+  T=d3.zoomIdentity;
+  proj=d3.geoMercator().scale(MW/(2*Math.PI)).translate([MW/2,0]);
+  proj.translate([MW/2,-proj([0,80])[1]]);MH=Math.round(proj([0,-58])[1]);
+  const gpath=d3.geoPath(proj);
+  svg=d3.select('#map').attr('viewBox',`0 0 ${MW} ${MH}`);svg.select('.sea').attr('height',MH);
+  feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.geometry);
+  const zg=svg.select('#zg');
+  zg.select('.grat').attr('d',gpath(d3.geoGraticule().step([30,30])()));
+  zg.select('#lands').selectAll('path').data(feats).join('path').attr('class','c').attr('d',gpath)
+    .on('pointerenter',(e,d)=>{if(e.pointerType==='mouse')$('ctry').textContent=d.properties.name});
+  svg.on('pointerleave',()=>{$('ctry').textContent=S&&S.pin?S.pinName:''});
+  ov=svg.select('#ov');
+  zoom=d3.zoom().scaleExtent([1,90]).translateExtent([[0,0],[MW,MH]]).clickDistance(6)
+    .on('start',()=>dock.classList.add('hold')).on('end',()=>dock.classList.remove('hold'))
+    .on('zoom',e=>{T=e.transform;zg.attr('transform',T);drawOv()});
+  svg.call(zoom).on('dblclick.zoom',null).on('click',onMapClick);
+  msg.hidden=true;mapReady=true;
+  const ro=new ResizeObserver(drawOv);ro.observe(svg.node());
+}
+const countryAt=ll=>{const f=feats.find(f=>d3.geoContains(f,ll));return f?f.properties.name:''};
+function onMapClick(e){
+  if(!S||S.phase!=='guess'||!mapReady)return;
+  const ll=proj.invert(T.invert(d3.pointer(e,svg.node())));
+  if(!ll||!isFinite(ll[0]))return;
+  S.pin=[+ll[0].toFixed(4),+ll[1].toFixed(4)];S.pinName=countryAt(S.pin)||'Open water';
+  $('ctry').textContent=S.pinName;guessBtn();drawOv();
+}
+function pin(p,c,u,label){return `<g class="pin ${c}" transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})"><circle r="${(c==='a'?9:7.5)*u}" stroke-width="${2.6*u}"/>${c==='a'?`<circle class="dot" r="${3*u}"/>`:''}${label?`<text y="${-15*u}" font-size="${14*u}" stroke-width="${4*u}">${label}</text>`:''}</g>`}
+function route(a,b,u){
+  const ip=d3.geoInterpolate(a,b);let d='',prev=null;
+  for(let i=0;i<=80;i++){const p=proj(ip(i/80)),q=T.apply(p);d+=(!i||(prev&&Math.abs(p[0]-prev[0])>MW/2)?'M':'L')+q[0].toFixed(1)+','+q[1].toFixed(1);prev=p}
+  const w=3.2*u,dash=`${8*u} ${8*u}`;
+  return `<path class="rt0" d="${d}" stroke-width="${w+3*u}"/><path class="rt1" d="${d}" stroke-width="${w}" stroke-dasharray="${dash}"/><path class="rt2" d="${d}" stroke-width="${w}" stroke-dasharray="${dash}" stroke-dashoffset="${8*u}"/>`;
+}
+const listNow=()=>S.phase==='end'?S.results:S.phase==='result'?[S.results[S.round]]:[];
+function drawOv(){
+  if(!mapReady||!S)return;
+  const el=svg.node(),u=Math.max(MW/(el.clientWidth||MW),MH/(el.clientHeight||MH)),P=ll=>T.apply(proj(ll)),list=listNow();
+  let h=list.map(r=>route(r.g,r.a,u)).join('')+list.map(r=>pin(P(r.g),'g',u)).join('')+list.map((r,i)=>pin(P(r.a),'a',u,S.phase==='end'?i+1:'')).join('');
+  if(S.phase==='guess'&&S.pin)h+=pin(P(S.pin),'g',u);
+  ov.html(h);
+}
+function fitView(anim){
+  if(!mapReady)return;
+  const pts=[];listNow().forEach(r=>pts.push(proj(r.g),proj(r.a)));
+  let t=d3.zoomIdentity;
+  if(pts.length){
+    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    if(x1-x0<MW*0.55){
+      const el=svg.node(),u=Math.max(MW/(el.clientWidth||MW),MH/(el.clientHeight||MH)),wide=el.clientWidth>700;
+      const card=(S.phase==='end'?$('end'):$('card')).getBoundingClientRect();
+      const offX=wide?(card.width+24)*u:0,offY=wide?0:card.height*u,aw=MW-offX,ah=MH-offY;
+      const k=Math.max(1,Math.min(30,0.62/Math.max((x1-x0)/aw,(y1-y0)/ah,1e-4)));
+      t=d3.zoomIdentity.translate(offX+aw/2,ah/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2);
+    }
+  }
+  (anim?svg.transition().duration(850):svg).call(zoom.transform,t);
+}
+
+/* rounds */
+function guessBtn(){const b=$('guess');b.disabled=!S.pin;b.textContent=S.pin?'Send guess':'Place a pin on the map'}
+function postmark(place,pts){
+  const t=esc(place.toUpperCase()),fs=Math.max(7.5,Math.min(12,232/(place.length+4)));
+  return `<svg class="stamp" viewBox="0 0 120 120" aria-hidden="true"><defs><path id="ring" d="M60,60 m-42,0 a42,42 0 1,1 84,0 a42,42 0 1,1 -84,0"/></defs><circle cx="60" cy="60" r="55" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="60" cy="60" r="30" fill="none" stroke="currentColor" stroke-width="1.6"/><text fill="currentColor" font-size="${fs.toFixed(1)}" letter-spacing=".6"><textPath href="#ring" startOffset="25%" text-anchor="middle">${t}</textPath></text><text x="60" y="61" fill="currentColor" text-anchor="middle" font-size="17">${fmt(pts)}</text><text x="60" y="75" fill="currentColor" text-anchor="middle" font-size="9" letter-spacing="1">POINTS</text></svg>`;
+}
+function fillCard(){
+  const r=S.results[S.round];
+  $('pm').innerHTML=postmark(r.place,r.p);$('place').textContent=r.place;
+  $('dist').textContent=dfmt(r.d);$('pts').textContent='+'+fmt(r.p);
+  $('meter').style.width=(r.p/MAXP*100).toFixed(1)+'%';$('yours').textContent='Your pin: '+(r.name||'Unknown');
+  $('next').textContent=S.round+1>=N?'See final score':'Next postcard';
+}
+function fillEnd(){
+  $('tot').textContent=fmt(total());
+  const avg=S.results.reduce((s,r)=>s+r.d,0)/S.results.length,top=Math.max(...S.results.map(r=>r.p));
+  $('estats').innerHTML=`<div><b>${esc(dfmt(avg))}</b><span>average miss</span></div><div><b>${fmt(top)}</b><span>best round</span></div><div><b>${store.best?fmt(store.best):'–'}</b><span>${S.newBest?'new personal best':'personal best'}</span></div>`;
+  $('rows').innerHTML=S.results.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.place)}</td><td class="n">${esc(dfmt(r.d))}</td><td class="n">${fmt(r.p)}</td></tr>`).join('');
+}
+function render(){
+  $('rn').textContent=Math.min(S.round+1,N);$('sc').textContent=fmt(total());
+  $('bs').textContent=store.best?fmt(store.best):'–';$('unit').textContent=store.unit==='mi'?'mi':'km';
+  $('dots').innerHTML=Array.from({length:N},(_,i)=>`<i class="${i<S.results.length?'on':(i===S.round&&S.phase==='guess'?'cur':'')}"></i>`).join('');
+  main.classList.toggle('reveal',S.phase!=='guess');main.classList.remove('peek');$('peek').textContent='Look again';
+  $('card').hidden=S.phase!=='result';$('end').hidden=S.phase!=='end';
+  if(S.phase==='result')fillCard();if(S.phase==='end')fillEnd();
+  if(S.phase==='guess')$('ctry').textContent=S.pin?S.pinName:'';
+  guessBtn();drawOv();
+}
+async function placeName(L){
+  const fallback=countryAt([L.lon,L.lat])||`${L.lat.toFixed(2)}, ${L.lon.toFixed(2)}`;
+  try{
+    const ctl=new AbortController();setTimeout(()=>ctl.abort(),4000);
+    const a=(await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=en&lat=${L.lat}&lon=${L.lon}`,{signal:ctl.signal})).json()).address||{};
+    const loc=a.city||a.town||a.village||a.municipality||a.county||'';
+    const parts=[loc,a.state,a.country].filter((x,i,arr)=>x&&arr.indexOf(x)===i);
+    return parts.length?parts.slice(-3).join(', '):fallback;
+  }catch(e){return fallback}
+}
+let busy=false;
+async function guess(){
+  if(!S.pin||S.phase!=='guess'||busy)return;
+  const L=S.locs[S.round];if(!L)return;busy=true;$('guess').disabled=true;$('guess').textContent='Stamping…';
+  const a=[L.lon,L.lat],d=dist(S.pin,a);
+  const place=await placeName(L);
+  S.results.push({a,g:S.pin,d,p:points(d),name:S.pinName,place});
+  S.phase='result';S.pin=null;S.pinName='';busy=false;
+  dock.classList.remove('open','hold');render();fitView(true);
+}
+function next(){
+  if(S.phase!=='result')return;
+  if(S.round+1>=N){
+    S.phase='end';const tot=total();S.newBest=!store.best||tot>store.best;if(S.newBest)store.best=tot;save();render();fitView(true);
+  }else{S.round++;S.phase='guess';render();fitView(false);startRound();if(S.round+1<N)findSpot().then(l=>{if(!S.locs[S.round+1])S.locs[S.round+1]=l}).catch(()=>{})}
+}
+function newGame(){
+  S={locs:[],round:0,results:[],phase:'guess',pin:null,pinName:''};
+  render();fitView(false);startRound().then(()=>findSpot().then(l=>{if(!S.locs[1])S.locs[1]=l}).catch(()=>{}));
+}
+$('guess').onclick=guess;$('next').onclick=next;$('again').onclick=newGame;
+$('openmap').onclick=()=>dock.classList.add('open');$('close').onclick=()=>dock.classList.remove('open');
+$('peek').onclick=()=>{const on=main.classList.toggle('peek');$('peek').textContent=on?'Back to map':'Look again'};
+$('unit').onclick=()=>{store.unit=store.unit==='mi'?'km':'mi';save();if(S)render()};
+$('copy').onclick=async()=>{
+  const b=$('copy'),txt=`Postmarked: ${fmt(total())} / ${fmt(N*MAXP)}\n`+S.results.map((r,i)=>`Round ${i+1}: ${fmt(r.p)} pts (${dfmt(r.d)} off)`).join('\n');
+  try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(e){b.textContent='Copy blocked'}
+  setTimeout(()=>{b.textContent='Copy result'},1800);
+};
+document.addEventListener('keydown',e=>{
+  if(!S||e.key!=='Enter'||e.target.closest('button,input'))return;
+  if(S.phase==='guess'&&S.pin)guess();else if(S.phase==='result')next();
+});
+initMap();loadViewer();
+}
+</script>
+</body>
+</html>
