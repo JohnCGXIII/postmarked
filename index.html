@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Postmarked Live</title>
 <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Special+Elite&display=swap" rel="stylesheet">
@@ -41,7 +42,10 @@ main{position:relative;overflow:hidden;background:#0c0f12}
 .dock{position:absolute;right:16px;bottom:24px;width:340px;height:262px;display:grid;grid-template-rows:minmax(0,1fr) auto;border-radius:14px;overflow:hidden;background:var(--card);box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:.9;z-index:3;transition:width .22s ease,height .22s ease,opacity .2s}
 @media (hover:hover) and (min-width:601px){.dock:hover,.dock.hold{width:min(700px,calc(100% - 32px));height:min(500px,calc(100% - 40px));opacity:1}}
 .mapbox{position:relative;background:var(--sea)}
-#map{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+#lmap{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair;background:#aad3df}
+#lmap.leaflet-container{cursor:crosshair;font:inherit}
+.leaflet-control-attribution{font-size:9px}
+.ctry{z-index:500}
 .sea{fill:var(--sea)}
 .grat{fill:none;stroke:var(--grat);stroke-width:1;vector-effect:non-scaling-stroke}
 .c{fill:var(--land);stroke:var(--border);stroke-width:.7;vector-effect:non-scaling-stroke}
@@ -149,7 +153,7 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
  <div class="tools"><button id="home">Back to start</button></div>
  <section class="dock" id="dock" aria-label="World map">
   <div class="mapbox">
-   <svg id="map" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"><rect class="sea" width="1000" height="560"/><g id="zg"><path class="grat"/><g id="lands"></g></g><g id="ov"></g></svg>
+   <div id="lmap"></div>
    <div class="mapmsg" id="mapmsg">Loading the world map…</div>
    <span class="ctry" id="ctry"></span>
   </div>
@@ -206,6 +210,7 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
  </div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
@@ -291,74 +296,56 @@ async function startRound(){
 }
 $('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)viewer.moveTo(L.pano).catch(()=>{})};
 
-/* map */
-let proj,feats=[],T=null,zoom=null,svg=null,ov=null,MH=560,mapReady=false;
+/* map: OpenStreetMap tiles (roads, towns, labels) via Leaflet; country shapes only name your pin */
+let lmap=null,layer=null,feats=[],mapReady=false;
 async function initMap(){
   const msg=$('mapmsg');
-  let topo=null;
-  try{topo=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json')).json()}catch(e){}
-  if(!topo||!window.d3){msg.textContent='The world map could not load. Check your connection, then reload.';return}
-  T=d3.zoomIdentity;
-  proj=d3.geoMercator().scale(MW/(2*Math.PI)).translate([MW/2,0]);
-  proj.translate([MW/2,-proj([0,80])[1]]);MH=Math.round(proj([0,-58])[1]);
-  const gpath=d3.geoPath(proj);
-  svg=d3.select('#map').attr('viewBox',`0 0 ${MW} ${MH}`);svg.select('.sea').attr('height',MH);
-  feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.geometry);
-  const zg=svg.select('#zg');
-  zg.select('.grat').attr('d',gpath(d3.geoGraticule().step([30,30])()));
-  zg.select('#lands').selectAll('path').data(feats).join('path').attr('class','c').attr('d',gpath)
-    .on('pointerenter',(e,d)=>{if(e.pointerType==='mouse')$('ctry').textContent=d.properties.name});
-  svg.on('pointerleave',()=>{$('ctry').textContent=S&&S.pin?S.pinName:''});
-  ov=svg.select('#ov');
-  zoom=d3.zoom().scaleExtent([1,90]).translateExtent([[0,0],[MW,MH]]).clickDistance(6)
-    .on('start',()=>dock.classList.add('hold')).on('end',()=>dock.classList.remove('hold'))
-    .on('zoom',e=>{T=e.transform;zg.attr('transform',T);drawOv()});
-  svg.call(zoom).on('dblclick.zoom',null).on('click',onMapClick);
-  msg.hidden=true;mapReady=true;
-  const ro=new ResizeObserver(drawOv);ro.observe(svg.node());
+  if(!window.L){msg.textContent='The map could not load. Check your connection, then reload.';return}
+  lmap=L.map('lmap',{worldCopyJump:true,minZoom:1,maxZoom:18,zoomSnap:0.25,attributionControl:true}).setView([25,0],1);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(lmap);
+  layer=L.layerGroup().addTo(lmap);
+  lmap.on('click',e=>onMapClick(e.latlng.wrap()));
+  lmap.on('movestart',()=>dock.classList.add('hold'));lmap.on('moveend',()=>setTimeout(()=>dock.classList.remove('hold'),400));
+  new ResizeObserver(()=>lmap.invalidateSize()).observe($('lmap'));
+  msg.hidden=true;mapReady=true;if(S){drawOv();fitView(false)}
+  try{const topo=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json')).json();feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.geometry)}catch(e){}
 }
 const countryAt=ll=>{const f=feats.find(f=>d3.geoContains(f,ll));return f?f.properties.name:''};
-function onMapClick(e){
+function onMapClick(ll){
   if(!S||S.phase!=='guess'||!mapReady)return;
-  const ll=proj.invert(T.invert(d3.pointer(e,svg.node())));
-  if(!ll||!isFinite(ll[0]))return;
-  S.pin=[+ll[0].toFixed(4),+ll[1].toFixed(4)];S.pinName=countryAt(S.pin)||'Open water';
+  S.pin=[+ll.lng.toFixed(5),+ll.lat.toFixed(5)];S.pinName=countryAt(S.pin)||(feats.length?'Open water':'');
   $('ctry').textContent=S.pinName;guessBtn();drawOv();
 }
-function pin(p,c,u,label){return `<g class="pin ${c}" transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})"><circle r="${(c==='a'?9:7.5)*u}" stroke-width="${2.6*u}"/>${c==='a'?`<circle class="dot" r="${3*u}"/>`:''}${label?`<text y="${-15*u}" font-size="${14*u}" stroke-width="${4*u}">${label}</text>`:''}</g>`}
-function route(a,b,u){
-  const ip=d3.geoInterpolate(a,b);let d='',prev=null;
-  for(let i=0;i<=80;i++){const p=proj(ip(i/80)),q=T.apply(p);d+=(!i||(prev&&Math.abs(p[0]-prev[0])>MW/2)?'M':'L')+q[0].toFixed(1)+','+q[1].toFixed(1);prev=p}
-  const w=3.2*u,dash=`${8*u} ${8*u}`;
-  return `<path class="rt0" d="${d}" stroke-width="${w+3*u}"/><path class="rt1" d="${d}" stroke-width="${w}" stroke-dasharray="${dash}"/><path class="rt2" d="${d}" stroke-width="${w}" stroke-dasharray="${dash}" stroke-dashoffset="${8*u}"/>`;
+const COL={g:'#1c4aa6',a:'#d3242c',o:'#f0a500'};
+const mk=(p,c,label)=>{const m=L.circleMarker([p[1],p[0]],{radius:c==='a'?9:7.5,color:'#fff',weight:2.5,fillColor:COL[c],fillOpacity:1});if(label)m.bindTooltip(String(label),{permanent:true,direction:'top',offset:[0,-8]});return m};
+function routeLine(a,b){
+  const ip=d3.geoInterpolate(a,b),pts=[];let lon0=null;
+  for(let i=0;i<=64;i++){let [x,y]=ip(i/64);if(lon0!==null){while(x-lon0>180)x-=360;while(x-lon0<-180)x+=360}lon0=x;pts.push([y,x])}
+  return [L.polyline(pts,{color:'#fff',weight:6,opacity:.9}),L.polyline(pts,{color:COL.a,weight:3,dashArray:'8 8'})];
 }
 const listNow=()=>S.phase==='end'?S.results:S.phase==='result'?[S.results[S.round]]:[];
 function drawOv(){
   if(!mapReady||!S)return;
-  const el=svg.node(),u=Math.max(MW/(el.clientWidth||MW),MH/(el.clientHeight||MH)),P=ll=>T.apply(proj(ll)),list=listNow();
+  layer.clearLayers();const list=listNow();
   const opp=S.phase==='end'?S.opp.filter(Boolean):S.phase==='result'&&S.opp[S.round]?[S.opp[S.round]]:[];
-  let h=list.map(r=>route(r.g,r.a,u)).join('')+opp.map(o=>pin(P(o.g),'o',u)).join('')+list.map(r=>pin(P(r.g),'g',u)).join('')+list.map((r,i)=>pin(P(r.a),'a',u,S.phase==='end'?i+1:'')).join('');
-  if(S.phase==='guess'&&S.pin)h+=pin(P(S.pin),'g',u);
-  ov.html(h);
+  list.forEach(r=>routeLine(r.g,r.a).forEach(l=>l.addTo(layer)));
+  opp.forEach(o=>mk(o.g,'o').addTo(layer));
+  list.forEach(r=>mk(r.g,'g').addTo(layer));
+  list.forEach((r,i)=>mk(r.a,'a',S.phase==='end'?i+1:'').addTo(layer));
+  if(S.phase==='guess'&&S.pin)mk(S.pin,'g').addTo(layer);
 }
 function fitView(anim){
-  if(!mapReady)return;
-  const pts=[];listNow().forEach(r=>pts.push(proj(r.g),proj(r.a)));
-  let t=d3.zoomIdentity;
+  if(!mapReady||!S)return;
+  const pts=[];listNow().forEach(r=>pts.push([r.g[1],r.g[0]],[r.a[1],r.a[0]]));
+  if(S.phase!=='guess'&&S.phase!=='end'&&S.opp[S.round])pts.push([S.opp[S.round].g[1],S.opp[S.round].g[0]]);
+  const o={animate:!!anim,maxZoom:15};
   if(pts.length){
-    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-    if(x1-x0<MW*0.55){
-      const el=svg.node(),u=Math.max(MW/(el.clientWidth||MW),MH/(el.clientHeight||MH)),wide=el.clientWidth>700;
-      const card=(S.phase==='end'?$('end'):$('card')).getBoundingClientRect();
-      const offX=wide?(card.width+24)*u:0,offY=wide?0:card.height*u,aw=MW-offX,ah=MH-offY;
-      const k=Math.max(1,Math.min(30,0.62/Math.max((x1-x0)/aw,(y1-y0)/ah,1e-4)));
-      t=d3.zoomIdentity.translate(offX+aw/2,ah/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2);
-    }
-  }else if(S&&MODES[S.mode].bounds){
-    const [a,b]=MODES[S.mode].bounds.map(p=>proj(p)),k=Math.min(MW/(b[0]-a[0]),MH/(a[1]-b[1]))*0.85;
-    t=d3.zoomIdentity.translate(MW/2,MH/2).scale(k).translate(-(a[0]+b[0])/2,-(a[1]+b[1])/2);
-  }
-  (anim?svg.transition().duration(850):svg).call(zoom.transform,t);
+    const el=$('lmap'),wide=el.clientWidth>700,card=(S.phase==='end'?$('end'):$('card')).getBoundingClientRect();
+    if(wide)o.paddingTopLeft=[card.width+40,30];else o.paddingBottomRight=[20,card.height+20];
+    o.paddingTopLeft=o.paddingTopLeft||[20,20];o.paddingBottomRight=o.paddingBottomRight||[30,30];
+    lmap.fitBounds(L.latLngBounds(pts),o);
+  }else if(MODES[S.mode].bounds){const b=MODES[S.mode].bounds;lmap.fitBounds([[b[0][1],b[0][0]],[b[1][1],b[1][0]]],{animate:!!anim})}
+  else lmap.setView([25,0],1,{animate:!!anim});
 }
 
 /* rounds */
