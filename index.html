@@ -101,6 +101,17 @@ td:first-child{color:var(--red);font-weight:800;width:1.6em}
 .keybox p{margin:0 0 12px;font-size:15px}
 .keybox input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg);font-size:16px;margin-bottom:10px}
 .err{color:var(--red);font-weight:600}
+.pin.o circle{fill:#f0a500}
+main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
+.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 14px}
+.modes button{min-height:44px;border:1px solid var(--border);border-radius:10px;background:transparent;font-weight:700;font-size:15px;cursor:pointer}
+.modes button.on{background:var(--red);border-color:var(--red);color:#fff}
+.keybox h3{margin:14px 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.join{display:flex;gap:8px}.join input{margin:0;text-transform:uppercase;letter-spacing:.2em;font-weight:800}
+.code{font-size:40px;letter-spacing:.25em;font-weight:900;color:var(--red);display:block;margin:4px 0}
+#oppst[hidden]{display:none}
+.oppres{font-weight:700}
 @media (max-width:600px){
  h1{font-size:21px}h1 svg{width:24px;height:24px}
  .stats{gap:6px 12px;font-size:13px}.stats b{font-size:16px}.best{display:none}
@@ -121,6 +132,7 @@ td:first-child{color:var(--red);font-weight:800;width:1.6em}
   <div class="stats">
    <span>Round<b id="rn">1</b><span class="dots" id="dots"></span></span>
    <span>Score<b id="sc">0</b></span>
+   <span id="oppst" hidden>Rival<b id="osc">0</b></span>
    <span class="best">Best<b id="bs">–</b></span>
    <button class="chip" id="unit" title="Switch distance units">km</button>
    <button class="chip" id="keybtn" title="Change Mapillary token">Key</button>
@@ -151,6 +163,7 @@ td:first-child{color:var(--red);font-weight:800;width:1.6em}
    </div>
    <div class="meter"><i id="meter"></i></div>
    <p class="yours" id="yours"></p>
+   <p class="yours oppres" id="oppres" hidden></p>
    <div class="acts"><button class="ghost" id="peek">Look again</button><button class="primary" id="next">Next postcard</button></div>
   </div>
  </section>
@@ -160,9 +173,25 @@ td:first-child{color:var(--red);font-weight:800;width:1.6em}
    <h2><span id="tot"></span> <small>of 25,000</small></h2>
    <div class="estats" id="estats"></div>
    <table><tbody id="rows"></tbody></table>
-   <div class="acts"><button class="ghost" id="copy">Copy result</button><button class="primary" id="again">New game</button></div>
+   <div class="acts"><button class="ghost" id="copy">Copy result</button><button class="ghost" id="menu">Menu</button><button class="primary" id="again">New game</button></div>
   </div>
  </section>
+ <div class="keybox" id="start" hidden>
+  <div class="env air"><div class="in">
+   <h2>Postmarked</h2>
+   <p>Dropped somewhere. Look around, then pin where you think you are.</p>
+   <h3>Where</h3>
+   <div class="modes" id="modes"><button data-mode="world">World</button><button data-mode="cities">Cities</button><button data-mode="ireland">Ireland</button></div>
+   <div id="startbtns">
+    <button class="primary" id="solo" style="width:100%;margin-bottom:8px">Play solo</button>
+    <h3>Head to head</h3>
+    <div class="row2"><button class="ghost" id="host">Host a game</button>
+    <form class="join" id="joinform"><input id="codein" maxlength="4" autocomplete="off" spellcheck="false" placeholder="CODE" aria-label="Join code"><button class="primary">Join</button></form></div>
+   </div>
+   <div id="lobby" hidden></div>
+   <p class="err" id="starterr"></p>
+  </div></div>
+ </div>
  <div class="keybox" id="keybox" hidden>
   <form class="env air" id="keyform"><div class="in">
    <h2>Mapillary token</h2>
@@ -175,6 +204,7 @@ td:first-child{color:var(--red);font-weight:800;width:1.6em}
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
 <script>
 {
@@ -183,6 +213,12 @@ const N=5,MAXP=5000,KEY='postmarked-live',MW=1000;
 const BUILTIN_KEY='MLY|29687347454194217|a31c1480af40a0b9e5cffdb1f5951a49';
 // Regions with dense Street View coverage: [latMin, latMax, lonMin, lonMax, weight]
 const REGIONS=[[30,48,-123,-75,6],[43,54,-123,-64,2],[17,30,-110,-90,2],[-30,-5,-55,-35,3],[-40,-25,-68,-58,2],[-42,-20,-73,-69,1],[2,10,-77,-72,1],[-15,-5,-80,-72,1],[36,60,-9,25,7],[55,70,5,30,2],[50,60,30,60,2],[36,41,27,44,1],[31,43,130,145,2],[34,38,126,129,1],[22,25,120,121.8,1],[7,20,98,105,1],[-8,6,100,115,2],[7,18,120,126,1],[10,30,72,88,1],[-34,-23,18,32,2],[-4,4,34,41,1],[-38,-20,115,153,3],[-46,-35,168,178,1],[44,52,-5,8,1],[63,66,-24,-14,1]];
+const CITIES=[[40.7128,-74.006],[34.0522,-118.2437],[41.8781,-87.6298],[29.7604,-95.3698],[33.749,-84.388],[47.6062,-122.3321],[37.7749,-122.4194],[25.7617,-80.1918],[39.7392,-104.9903],[42.3601,-71.0589],[43.6532,-79.3832],[45.5017,-73.5673],[49.2827,-123.1207],[19.4326,-99.1332],[20.6597,-103.3496],[-23.5505,-46.6333],[-22.9068,-43.1729],[-34.6037,-58.3816],[-33.4489,-70.6693],[-12.0464,-77.0428],[4.711,-74.0721],[51.5074,-0.1278],[53.4808,-2.2426],[55.9533,-3.1883],[53.3498,-6.2603],[48.8566,2.3522],[45.764,4.8357],[43.2965,5.3698],[52.52,13.405],[48.1351,11.582],[50.1109,8.6821],[53.5511,9.9937],[52.3676,4.9041],[50.8503,4.3517],[40.4168,-3.7038],[41.3851,2.1734],[38.7223,-9.1393],[41.9028,12.4964],[45.4642,9.19],[40.8518,14.2681],[48.2082,16.3738],[47.3769,8.5417],[50.0755,14.4378],[52.2297,21.0122],[47.4979,19.0402],[59.3293,18.0686],[59.9139,10.7522],[55.6761,12.5683],[60.1699,24.9384],[44.4268,26.1025],[37.9838,23.7275],[41.0082,28.9784],[55.7558,37.6173],[59.9343,30.3351],[50.4501,30.5234],[35.6762,139.6503],[34.6937,135.5023],[43.0618,141.3545],[37.5665,126.978],[35.1796,129.0756],[25.033,121.5654],[22.3193,114.1694],[13.7563,100.5018],[1.3521,103.8198],[3.139,101.6869],[14.5995,120.9842],[-6.2088,106.8456],[10.8231,106.6297],[21.0278,105.8342],[28.6139,77.209],[19.076,72.8777],[12.9716,77.5946],[-33.8688,151.2093],[-37.8136,144.9631],[-27.4698,153.0251],[-31.9505,115.8605],[-36.8485,174.7633],[-41.2865,174.7762],[-33.9249,18.4241],[-26.2041,28.0473],[-1.2921,36.8219],[6.5244,3.3792],[5.6037,-0.187],[30.0444,31.2357],[33.5731,-7.5898],[32.0853,34.7818],[25.2048,55.2708],[24.7136,46.6753],[39.9334,32.8597],[-25.4284,-49.2733],[-15.7939,-47.8828],[64.1466,-21.9426]];
+const MODES={
+  world:{label:'World',scale:1500,h:0.01,pick:()=>randomPoint()},
+  cities:{label:'Cities',scale:1500,h:0.004,pick:()=>{const c=CITIES[Math.random()*CITIES.length|0];return{lat:c[0]+(Math.random()-.5)*.07,lng:c[1]+(Math.random()-.5)*.09}}},
+  ireland:{label:'Ireland',scale:50,h:0.01,bounds:[[-10.7,51.35],[-5.4,55.45]],pick:()=>({lat:51.4+Math.random()*4,lng:-10.4+Math.random()*5})}
+};
 const $=id=>document.getElementById(id);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -193,7 +229,7 @@ let S=null,viewer=null;
 const total=()=>S.results.reduce((s,r)=>s+r.p,0);
 const R=6371.0088,rad=Math.PI/180;
 const dist=(a,b)=>{const dLat=(b[1]-a[1])*rad,dLon=(b[0]-a[0])*rad,h=Math.sin(dLat/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(h)))};
-const points=d=>d<0.05?MAXP:Math.round(MAXP*Math.exp(-d/1500));
+const points=d=>d<0.05?MAXP:Math.round(MAXP*Math.exp(-d/MODES[(S&&S.mode)||'world'].scale));
 const dfmt=d=>{const mi=store.unit==='mi',v=mi?d*0.621371:d;return (v<1?'under 1':fmt(v))+(mi?' mi':' km')};
 
 /* Mapillary token + loading */
@@ -205,7 +241,7 @@ function loadViewer(){
   if(!key)return askKey();
   if(!window.mapillary)return askKey('The street-view player could not load. Check your connection.');
   try{viewer=new mapillary.Viewer({accessToken:key,container:'pano',component:{cover:false,sequence:false,image:true,direction:true,zoom:true}})}catch(e){return askKey('Mapillary refused that token.')}
-  newGame();
+  showStart();
 }
 const api=async(bbox,pano)=>{
   const u=`https://graph.mapillary.com/images?access_token=${encodeURIComponent(store.key||BUILTIN_KEY)}&fields=id,computed_geometry,is_pano&limit=20&bbox=${bbox.join(',')}${pano?'&is_pano=true':''}`;
@@ -218,7 +254,7 @@ function randomPoint(){
   return {lat:r[0]+Math.random()*(r[1]-r[0]),lng:r[2]+Math.random()*(r[3]-r[2])};
 }
 async function tryOnce(pano){
-  const p=randomPoint(),h=0.01,bbox=[p.lng-h,p.lat-h,p.lng+h,p.lat+h];
+  const m=MODES[S.mode],p=m.pick(),h=m.h,bbox=[p.lng-h,p.lat-h,p.lng+h,p.lat+h];
   const list=(await api(bbox,pano)).filter(x=>x.computed_geometry);
   if(!list.length)throw new Error('empty');
   const x=list[Math.floor(Math.random()*list.length)],[lon,lat]=x.computed_geometry.coordinates;
@@ -242,7 +278,7 @@ async function startRound(){
   }catch(e){
     if(e&&e.message==='auth')return;
     console.warn('Round load failed',found?'(image would not load)':'(no imagery found)',e);
-    if(found){S.locs[S.round]=null;fails++}
+    if(found){if(!S.mp)S.locs[S.round]=null;fails++}
     if(fails>=3){
       $('ltxt').textContent="Your browser is blocking Mapillary's street images. In Firefox, click the shield icon in the address bar and turn off Enhanced Tracking Protection for this site (or allow it in Facebook Container), then reload.";
       return;
@@ -297,7 +333,8 @@ const listNow=()=>S.phase==='end'?S.results:S.phase==='result'?[S.results[S.roun
 function drawOv(){
   if(!mapReady||!S)return;
   const el=svg.node(),u=Math.max(MW/(el.clientWidth||MW),MH/(el.clientHeight||MH)),P=ll=>T.apply(proj(ll)),list=listNow();
-  let h=list.map(r=>route(r.g,r.a,u)).join('')+list.map(r=>pin(P(r.g),'g',u)).join('')+list.map((r,i)=>pin(P(r.a),'a',u,S.phase==='end'?i+1:'')).join('');
+  const opp=S.phase==='end'?S.opp.filter(Boolean):S.phase==='result'&&S.opp[S.round]?[S.opp[S.round]]:[];
+  let h=list.map(r=>route(r.g,r.a,u)).join('')+opp.map(o=>pin(P(o.g),'o',u)).join('')+list.map(r=>pin(P(r.g),'g',u)).join('')+list.map((r,i)=>pin(P(r.a),'a',u,S.phase==='end'?i+1:'')).join('');
   if(S.phase==='guess'&&S.pin)h+=pin(P(S.pin),'g',u);
   ov.html(h);
 }
@@ -314,6 +351,9 @@ function fitView(anim){
       const k=Math.max(1,Math.min(30,0.62/Math.max((x1-x0)/aw,(y1-y0)/ah,1e-4)));
       t=d3.zoomIdentity.translate(offX+aw/2,ah/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2);
     }
+  }else if(S&&MODES[S.mode].bounds){
+    const [a,b]=MODES[S.mode].bounds.map(p=>proj(p)),k=Math.min(MW/(b[0]-a[0]),MH/(a[1]-b[1]))*0.85;
+    t=d3.zoomIdentity.translate(MW/2,MH/2).scale(k).translate(-(a[0]+b[0])/2,-(a[1]+b[1])/2);
   }
   (anim?svg.transition().duration(850):svg).call(zoom.transform,t);
 }
@@ -330,14 +370,19 @@ function fillCard(){
   $('dist').textContent=dfmt(r.d);$('pts').textContent='+'+fmt(r.p);
   $('meter').style.width=(r.p/MAXP*100).toFixed(1)+'%';$('yours').textContent='Your pin: '+(r.name||'Unknown');
   $('next').textContent=S.round+1>=N?'See final score':'Next postcard';
+  const o=S.opp[S.round];$('oppres').hidden=!S.mp;
+  $('oppres').textContent=o?`Rival (yellow pin): ${fmt(o.p)} pts, ${dfmt(o.d)} off`:'Waiting for your rival to guess…';
 }
 function fillEnd(){
   $('tot').textContent=fmt(total());
   const avg=S.results.reduce((s,r)=>s+r.d,0)/S.results.length,top=Math.max(...S.results.map(r=>r.p));
-  $('estats').innerHTML=`<div><b>${esc(dfmt(avg))}</b><span>average miss</span></div><div><b>${fmt(top)}</b><span>best round</span></div><div><b>${store.best?fmt(store.best):'–'}</b><span>${S.newBest?'new personal best':'personal best'}</span></div>`;
-  $('rows').innerHTML=S.results.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.place)}</td><td class="n">${esc(dfmt(r.d))}</td><td class="n">${fmt(r.p)}</td></tr>`).join('');
+  const mine=total(),theirs=S.opp.reduce((s,o)=>s+(o?o.p:0),0),done=S.opp.filter(Boolean).length;
+  const vs=!S.mp?'':done<N?`<div><b>${fmt(theirs)}</b><span>rival so far (${done}/${N})</span></div>`:`<div><b>${mine>theirs?'You win':mine<theirs?'Rival wins':'Tie'}</b><span>rival ${fmt(theirs)}</span></div>`;
+  $('estats').innerHTML=vs+`<div><b>${esc(dfmt(avg))}</b><span>average miss</span></div><div><b>${fmt(top)}</b><span>best round</span></div><div><b>${store.best?fmt(store.best):'–'}</b><span>${S.newBest?'new personal best':'personal best'}</span></div>`;
+  $('rows').innerHTML=S.results.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.place)}</td><td class="n">${esc(dfmt(r.d))}</td><td class="n">${fmt(r.p)}</td>${S.mp?`<td class="n">${S.opp[i]?fmt(S.opp[i].p):'…'}</td>`:''}</tr>`).join('');
 }
 function render(){
+  $('oppst').hidden=!S.mp;if(S.mp)$('osc').textContent=fmt(S.opp.reduce((s,o)=>s+(o?o.p:0),0));
   $('rn').textContent=Math.min(S.round+1,N);$('sc').textContent=fmt(total());
   $('bs').textContent=store.best?fmt(store.best):'–';$('unit').textContent=store.unit==='mi'?'mi':'km';
   $('dots').innerHTML=Array.from({length:N},(_,i)=>`<i class="${i<S.results.length?'on':(i===S.round&&S.phase==='guess'?'cur':'')}"></i>`).join('');
@@ -363,7 +408,8 @@ async function guess(){
   const L=S.locs[S.round];if(!L)return;busy=true;$('guess').disabled=true;$('guess').textContent='Stamping…';
   const a=[L.lon,L.lat],d=dist(S.pin,a);
   const place=await placeName(L);
-  S.results.push({a,g:S.pin,d,p:points(d),name:S.pinName,place});
+  const p=points(d);S.results.push({a,g:S.pin,d,p,name:S.pinName,place});
+  if(S.mp)send({t:'guess',round:S.round,g:S.pin,d,p});
   S.phase='result';S.pin=null;S.pinName='';busy=false;
   dock.classList.remove('open','hold');render();fitView(true);
 }
@@ -371,18 +417,81 @@ function next(){
   if(S.phase!=='result')return;
   if(S.round+1>=N){
     S.phase='end';const tot=total();S.newBest=!store.best||tot>store.best;if(S.newBest)store.best=tot;save();render();fitView(true);
-  }else{S.round++;S.phase='guess';render();fitView(false);startRound();if(S.round+1<N)findSpot().then(l=>{if(!S.locs[S.round+1])S.locs[S.round+1]=l}).catch(()=>{})}
+  }else{S.round++;S.phase='guess';render();fitView(false);startRound();if(!S.mp&&S.round+1<N)findSpot().then(l=>{if(!S.locs[S.round+1])S.locs[S.round+1]=l}).catch(()=>{})}
 }
-function newGame(){
-  S={locs:[],round:0,results:[],phase:'guess',pin:null,pinName:''};
-  render();fitView(false);startRound().then(()=>findSpot().then(l=>{if(!S.locs[1])S.locs[1]=l}).catch(()=>{}));
+function newGame(o={}){
+  $('start').hidden=true;fails=0;
+  S={mode:o.mode||chosen,mp:!!mp,locs:o.locs?o.locs.slice():[],round:0,results:[],opp:[],phase:'guess',pin:null,pinName:''};
+  render();fitView(false);
+  if(o.hold)return;
+  startRound().then(()=>{if(!S.mp)findSpot().then(l=>{if(!S.locs[1])S.locs[1]=l}).catch(()=>{})});
 }
-$('guess').onclick=guess;$('next').onclick=next;$('again').onclick=newGame;
+/* start screen + head-to-head (PeerJS: free WebRTC relay, no server of our own) */
+let chosen=MODES[store.mode]?store.mode:'world',mp=null;
+function pickMode(m){chosen=m;store.mode=m;save();document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m))}
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>pickMode(b.dataset.mode));pickMode(chosen);
+function showStart(msg){
+  $('load').hidden=true;$('card').hidden=true;$('end').hidden=true;
+  $('start').hidden=false;$('startbtns').hidden=false;$('lobby').hidden=true;$('modes').style.pointerEvents='';
+  $('starterr').textContent=msg||'';
+}
+function leaveMp(){if(mp){try{mp.peer.destroy()}catch(e){}mp=null}}
+const send=m=>{if(mp&&mp.conn&&mp.conn.open)mp.conn.send(m)};
+const PFX='postmarked-live-';
+function wire(c){
+  c.on('data',onMsg);
+  c.on('close',()=>{if(S&&S.mp){$('oppres').textContent='Your rival left the game.';$('oppres').hidden=false}});
+}
+function onMsg(m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='start'&&mp&&!mp.host){pickMode(m.mode);newGame({mode:m.mode,locs:m.locs})}
+  else if(m.t==='guess'&&S&&S.mp&&Number.isInteger(m.round)){S.opp[m.round]={g:m.g,d:+m.d,p:+m.p};render();if(S.phase==='result'&&S.round===m.round)fitView(true)}
+}
+const code4=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ';return Array.from({length:4},()=>A[Math.random()*A.length|0]).join('')};
+function lobby(html){$('startbtns').hidden=true;$('lobby').hidden=false;$('lobby').innerHTML=html+'<button class="ghost" id="cancelmp" style="width:100%;margin-top:10px">Cancel</button>';$('cancelmp').onclick=()=>{leaveMp();showStart()}}
+function hostGame(tries=0){
+  if(!window.Peer)return showStart('Head to head could not load. Check your connection.');
+  leaveMp();const code=code4(),peer=new Peer(PFX+code);mp={peer,host:true,code,conn:null};
+  $('starterr').textContent='';$('modes').style.pointerEvents='';
+  lobby('<p>Connecting…</p>');
+  peer.on('open',()=>lobby(`<p>Give your friend this code. They open this page and press Join.</p><span class="code">${code}</span><p>Mode: <b>${MODES[chosen].label}</b>. Waiting for them to join…</p>`));
+  peer.on('connection',c=>{
+    if(mp.conn&&mp.conn.open){c.on('open',()=>c.close());return}
+    mp.conn=c;c.on('open',()=>{wire(c);hostMatch()});
+  });
+  peer.on('error',e=>{if(e.type==='unavailable-id'&&tries<3)return hostGame(tries+1);showStart('Head to head error: '+e.type)});
+}
+async function hostMatch(){
+  newGame({mode:chosen,hold:true});
+  $('load').hidden=false;let n=0;$('ltxt').textContent=`Finding ${N} spots for both of you…`;
+  try{
+    const locs=await Promise.all(Array.from({length:N},()=>findSpot().then(l=>{$('ltxt').textContent=`Finding spots for both of you… ${++n}/${N}`;return l})));
+    S.locs=locs;send({t:'start',mode:S.mode,locs});startRound();
+  }catch(e){if(!(e&&e.message==='auth'))$('ltxt').textContent='Could not find enough street imagery. Press Menu and try again.'}
+}
+function joinGame(e){
+  e.preventDefault();
+  const code=$('codein').value.trim().toUpperCase();
+  if(!/^[A-Z]{4}$/.test(code))return $('starterr').textContent='Codes are 4 letters.';
+  if(!window.Peer)return showStart('Head to head could not load. Check your connection.');
+  leaveMp();const peer=new Peer();mp={peer,host:false,code,conn:null};
+  lobby('<p>Connecting…</p>');
+  peer.on('open',()=>{
+    const c=peer.connect(PFX+code,{reliable:true});mp.conn=c;
+    c.on('open',()=>{wire(c);lobby(`<p>Joined game <b>${code}</b>. Waiting for the host to pick the spots…</p>`)});
+  });
+  peer.on('error',e=>showStart(e.type==='peer-unavailable'?'No game with that code. Check it with your friend.':'Head to head error: '+e.type));
+}
+$('solo').onclick=()=>{leaveMp();newGame({mode:chosen})};
+$('host').onclick=()=>hostGame();$('joinform').onsubmit=joinGame;
+$('menu').onclick=()=>{leaveMp();showStart()};
+$('again').onclick=()=>{if(!mp)return newGame({mode:S.mode});if(mp.host)return hostMatch();$('again').textContent='Waiting for host…'};
+$('guess').onclick=guess;$('next').onclick=next;
 $('openmap').onclick=()=>dock.classList.add('open');$('close').onclick=()=>dock.classList.remove('open');
 $('peek').onclick=()=>{const on=main.classList.toggle('peek');$('peek').textContent=on?'Back to map':'Look again'};
 $('unit').onclick=()=>{store.unit=store.unit==='mi'?'km':'mi';save();if(S)render()};
 $('copy').onclick=async()=>{
-  const b=$('copy'),txt=`Postmarked: ${fmt(total())} / ${fmt(N*MAXP)}\n`+S.results.map((r,i)=>`Round ${i+1}: ${fmt(r.p)} pts (${dfmt(r.d)} off)`).join('\n');
+  const b=$('copy'),txt=`Postmarked ${MODES[S.mode].label}${S.mp?' head to head':''}: ${fmt(total())} / ${fmt(N*MAXP)}\n`+S.results.map((r,i)=>`Round ${i+1}: ${fmt(r.p)} pts (${dfmt(r.d)} off)`).join('\n');
   try{await navigator.clipboard.writeText(txt);b.textContent='Copied'}catch(e){b.textContent='Copy blocked'}
   setTimeout(()=>{b.textContent='Copy result'},1800);
 };
