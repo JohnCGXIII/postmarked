@@ -207,7 +207,7 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
 <script>
 {
@@ -429,7 +429,7 @@ function newGame(o={}){
   if(o.hold)return;
   startRound().then(()=>{if(!S.mp)findSpot().then(l=>{if(!S.locs[1])S.locs[1]=l}).catch(()=>{})});
 }
-/* start screen + head-to-head (PeerJS: free WebRTC relay, no server of our own) */
+/* start screen + head-to-head: messages go through free public MQTT relays over secure WebSockets (works behind home routers and phone networks) */
 let chosen=MODES[store.mode]?store.mode:'world',mp=null;
 function pickMode(m){chosen=m;store.mode=m;save();document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m))}
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>pickMode(b.dataset.mode));pickMode(chosen);
@@ -438,31 +438,58 @@ function showStart(msg){
   $('start').hidden=false;$('startbtns').hidden=false;$('lobby').hidden=true;$('modes').style.pointerEvents='';
   $('starterr').textContent=msg||'';
 }
-function leaveMp(){if(mp){try{mp.peer.destroy()}catch(e){}mp=null}}
-const send=m=>{if(mp&&mp.conn&&mp.conn.open)mp.conn.send(m)};
-const PFX='postmarked-live-';
-function wire(c){
-  c.on('data',onMsg);
-  c.on('close',()=>{if(S&&S.mp){$('oppres').textContent='Your rival left the game.';$('oppres').hidden=false}});
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const TOPIC='postmarked-live/v1/',ME=Math.random().toString(36).slice(2,10);
+function leaveMp(){if(!mp)return;const m=mp;mp=null;clearInterval(m.hello);clearTimeout(m.timer);
+  m.clients.forEach(c=>{try{if(m.client===c&&m.rival)c.publish(TOPIC+m.code,JSON.stringify({from:ME,t:'bye'}));c.end(false)}catch(e){}})}
+function send(msg){if(mp&&mp.client)mp.client.publish(TOPIC+mp.code,JSON.stringify(Object.assign({from:ME},msg)),{qos:1})}
+function relay(code,onClient){
+  // connect to every relay; the host uses the first that answers, the guest listens on all of them
+  return BROKERS.map(url=>{
+    const c=mqtt.connect(url,{clientId:'pm_'+ME+'_'+Math.random().toString(36).slice(2,6),connectTimeout:8000,reconnectPeriod:2000,clean:true});
+    c.on('connect',()=>c.subscribe(TOPIC+code,{qos:1},err=>{if(!err)onClient(c)}));
+    c.on('message',(t,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}if(m&&m.from!==ME)onRelay(c,m)});
+    return c;
+  });
+}
+function onRelay(c,m){
+  if(!mp)return;
+  if(mp.host){
+    if(c!==mp.client)return;
+    if(m.t==='hello'){
+      if(mp.rival&&mp.rival!==m.from)return;
+      const first=!mp.rival;mp.rival=m.from;send({t:'welcome',to:m.from});
+      if(first)hostMatch();else if(S&&S.locs.length===N)send({t:'start',mode:S.mode,locs:S.locs});
+      return;
+    }
+    if(m.from!==mp.rival)return;
+  }else{
+    if(m.t==='welcome'&&m.to===ME&&!mp.rival){
+      mp.rival=m.from;mp.client=c;clearInterval(mp.hello);clearTimeout(mp.timer);
+      mp.clients.forEach(x=>{if(x!==c)try{x.end(true)}catch(e){}});
+      lobby(`<p>Joined game <b>${mp.code}</b>. Waiting for the host to pick the spots…</p>`);return;
+    }
+    if(m.from!==mp.rival||c!==mp.client)return;
+  }
+  onMsg(m);
 }
 function onMsg(m){
-  if(!m||typeof m!=='object')return;
-  if(m.t==='start'&&mp&&!mp.host){pickMode(m.mode);newGame({mode:m.mode,locs:m.locs})}
+  if(m.t==='start'&&mp&&!mp.host&&MODES[m.mode]&&Array.isArray(m.locs)){pickMode(m.mode);newGame({mode:m.mode,locs:m.locs})}
   else if(m.t==='guess'&&S&&S.mp&&Number.isInteger(m.round)){S.opp[m.round]={g:m.g,d:+m.d,p:+m.p};render();if(S.phase==='result'&&S.round===m.round)fitView(true)}
+  else if(m.t==='bye'&&S&&S.mp){$('oppres').textContent='Your rival left the game.';$('oppres').hidden=false}
 }
 const code4=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ';return Array.from({length:4},()=>A[Math.random()*A.length|0]).join('')};
 function lobby(html){$('startbtns').hidden=true;$('lobby').hidden=false;$('lobby').innerHTML=html+'<button class="ghost" id="cancelmp" style="width:100%;margin-top:10px">Cancel</button>';$('cancelmp').onclick=()=>{leaveMp();showStart()}}
-function hostGame(tries=0){
-  if(!window.Peer)return showStart('Head to head could not load. Check your connection.');
-  leaveMp();const code=code4(),peer=new Peer(PFX+code);mp={peer,host:true,code,conn:null};
-  $('starterr').textContent='';$('modes').style.pointerEvents='';
-  lobby('<p>Connecting…</p>');
-  peer.on('open',()=>lobby(`<p>Give your friend this code. They open this page and press Join.</p><span class="code">${code}</span><p>Mode: <b>${MODES[chosen].label}</b>. Waiting for them to join…</p>`));
-  peer.on('connection',c=>{
-    if(mp.conn&&mp.conn.open){c.on('open',()=>c.close());return}
-    mp.conn=c;c.on('open',()=>{wire(c);hostMatch()});
+function hostGame(){
+  if(!window.mqtt)return showStart('Head to head could not load. Check your connection.');
+  leaveMp();const code=code4();mp={host:true,code,client:null,rival:null,clients:[]};const me=mp;
+  $('starterr').textContent='';lobby('<p>Connecting…</p>');
+  me.clients=relay(code,c=>{
+    if(mp!==me||me.client)return;me.client=c;
+    me.clients.forEach(x=>{if(x!==c)try{x.end(true)}catch(e){}});
+    lobby(`<p>Give your friend this code. They open this page and press Join.</p><span class="code">${code}</span><p>Mode: <b>${MODES[chosen].label}</b>. Waiting for them to join…</p>`);
   });
-  peer.on('error',e=>{if(e.type==='unavailable-id'&&tries<3)return hostGame(tries+1);showStart('Head to head error: '+e.type)});
+  me.timer=setTimeout(()=>{if(mp===me&&!me.client){leaveMp();showStart('Could not reach the game relay. Check your connection and try again.')}},12000);
 }
 async function hostMatch(){
   newGame({mode:chosen,hold:true});
@@ -476,14 +503,12 @@ function joinGame(e){
   e.preventDefault();
   const code=$('codein').value.trim().toUpperCase();
   if(!/^[A-Z]{4}$/.test(code))return $('starterr').textContent='Codes are 4 letters.';
-  if(!window.Peer)return showStart('Head to head could not load. Check your connection.');
-  leaveMp();const peer=new Peer();mp={peer,host:false,code,conn:null};
-  lobby('<p>Connecting…</p>');
-  peer.on('open',()=>{
-    const c=peer.connect(PFX+code,{reliable:true});mp.conn=c;
-    c.on('open',()=>{wire(c);lobby(`<p>Joined game <b>${code}</b>. Waiting for the host to pick the spots…</p>`)});
-  });
-  peer.on('error',e=>showStart(e.type==='peer-unavailable'?'No game with that code. Check it with your friend.':'Head to head error: '+e.type));
+  if(!window.mqtt)return showStart('Head to head could not load. Check your connection.');
+  leaveMp();mp={host:false,code,client:null,rival:null,clients:[]};const me=mp;
+  $('starterr').textContent='';lobby('<p>Connecting…</p>');
+  me.clients=relay(code,c=>{if(mp===me&&!me.rival)c.publish(TOPIC+code,JSON.stringify({from:ME,t:'hello'}),{qos:1})});
+  me.hello=setInterval(()=>{if(mp===me&&!me.rival)me.clients.forEach(c=>{if(c.connected)c.publish(TOPIC+code,JSON.stringify({from:ME,t:'hello'}),{qos:1})})},2000);
+  me.timer=setTimeout(()=>{if(mp===me&&!me.rival){leaveMp();showStart('No game with that code. Check it with your friend, and make sure their page is still showing the code.')}},20000);
 }
 $('solo').onclick=()=>{leaveMp();newGame({mode:chosen})};
 $('host').onclick=()=>hostGame();$('joinform').onsubmit=joinGame;
