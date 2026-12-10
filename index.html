@@ -60,7 +60,7 @@ main{position:relative;overflow:hidden;background:#0c0f12}
 .pin text{fill:var(--ink);stroke:var(--card);paint-order:stroke;text-anchor:middle;font-weight:800}
 .mapmsg{position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;font-size:14px;pointer-events:none}
 .mapmsg[hidden]{display:none}
-.ctry{position:absolute;left:10px;top:10px;padding:4px 9px;border-radius:7px;background:var(--card);font-size:13px;font-weight:700;pointer-events:none;white-space:nowrap}
+.ctry{position:absolute;right:10px;top:10px;padding:4px 9px;border-radius:7px;background:var(--card);font-size:13px;font-weight:700;pointer-events:none;white-space:nowrap}
 .ctry:empty{display:none}
 .dockbar{display:flex;gap:8px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
 .primary{flex:1;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--red);color:#fff;font-weight:700;font-size:16px;cursor:pointer}
@@ -119,6 +119,8 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
 .code{font-size:40px;letter-spacing:.25em;font-weight:900;color:var(--red);display:block;margin:4px 0}
 #oppst[hidden]{display:none}
 .oppres{font-weight:700}
+.toast{position:absolute;left:50%;top:14px;transform:translate(-50%,-20px);z-index:20;padding:10px 16px;border-radius:10px;background:#f0a500;color:#1a1a1a;font-weight:800;font-size:15px;box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
 @media (max-width:600px){
  h1{font-size:21px}h1 svg{width:24px;height:24px}
  .stats{gap:6px 12px;font-size:13px}.stats b{font-size:16px}.best{display:none}
@@ -149,6 +151,7 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
 </header>
 <main id="main">
  <div id="pano"></div>
+ <div class="toast" id="toast" role="status" aria-live="polite"></div>
  <div class="load" id="load"><div class="lbar"><i class="air"></i></div><span id="ltxt">Finding a random spot on Earth…</span></div>
  <div class="tools"><button id="home">Back to start</button></div>
  <section class="dock" id="dock" aria-label="World map">
@@ -296,17 +299,18 @@ async function startRound(){
 }
 $('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)viewer.moveTo(L.pano).catch(()=>{})};
 
-/* map: OpenStreetMap tiles (roads, towns, labels) via Leaflet; country shapes only name your pin */
+/* map: Esri street tiles with English labels (roads, towns, labels) via Leaflet; country shapes only name your pin */
 let lmap=null,layer=null,feats=[],mapReady=false;
 async function initMap(){
   const msg=$('mapmsg');
   if(!window.L){msg.textContent='The map could not load. Check your connection, then reload.';return}
   lmap=L.map('lmap',{worldCopyJump:true,minZoom:1,maxZoom:18,zoomSnap:0.25,attributionControl:true}).setView([25,0],1);
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(lmap);
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(lmap);
   layer=L.layerGroup().addTo(lmap);
   lmap.on('click',e=>onMapClick(e.latlng.wrap()));
   lmap.on('movestart',()=>dock.classList.add('hold'));lmap.on('moveend',()=>setTimeout(()=>dock.classList.remove('hold'),400));
-  new ResizeObserver(()=>lmap.invalidateSize()).observe($('lmap'));
+  const fitMin=()=>{const el=$('lmap');lmap.setMinZoom(Math.max(1,Math.ceil(Math.log2(Math.max(el.clientHeight,el.clientWidth/2,256)/256)*4)/4))};fitMin();
+  new ResizeObserver(()=>{lmap.invalidateSize();fitMin()}).observe($('lmap'));
   msg.hidden=true;mapReady=true;if(S){drawOv();fitView(false)}
   try{const topo=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json')).json();feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.geometry)}catch(e){}
 }
@@ -341,7 +345,7 @@ function fitView(anim){
   const o={animate:!!anim,maxZoom:15};
   if(pts.length){
     const el=$('lmap'),wide=el.clientWidth>700,card=(S.phase==='end'?$('end'):$('card')).getBoundingClientRect();
-    if(wide)o.paddingTopLeft=[card.width+40,30];else o.paddingBottomRight=[20,card.height+20];
+    if(wide)o.paddingTopLeft=[Math.min(card.width+40,el.clientWidth*.5),30];else o.paddingBottomRight=[20,Math.min(card.height+20,el.clientHeight*.55)];
     o.paddingTopLeft=o.paddingTopLeft||[20,20];o.paddingBottomRight=o.paddingBottomRight||[30,30];
     lmap.fitBounds(L.latLngBounds(pts),o);
   }else if(MODES[S.mode].bounds){const b=MODES[S.mode].bounds;lmap.fitBounds([[b[0][1],b[0][0]],[b[1][1],b[1][0]]],{animate:!!anim})}
@@ -462,9 +466,11 @@ function onRelay(c,m){
 }
 function onMsg(m){
   if(m.t==='start'&&mp&&!mp.host&&MODES[m.mode]&&Array.isArray(m.locs)){pickMode(m.mode);newGame({mode:m.mode,locs:m.locs})}
-  else if(m.t==='guess'&&S&&S.mp&&Number.isInteger(m.round)){S.opp[m.round]={g:m.g,d:+m.d,p:+m.p};render();if(S.phase==='result'&&S.round===m.round)fitView(true)}
+  else if(m.t==='guess'&&S&&S.mp&&Number.isInteger(m.round)){S.opp[m.round]={g:m.g,d:+m.d,p:+m.p};
+    if(!S.results[m.round])toast(m.round===S.round?'Your rival has placed their pin':`Your rival has pinned round ${m.round+1}`);render();if(S.phase==='result'&&S.round===m.round)fitView(true)}
   else if(m.t==='bye'&&S&&S.mp){$('oppres').textContent='Your rival left the game.';$('oppres').hidden=false}
 }
+let toastT=0;function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),3500)}
 const code4=()=>{const A='ABCDEFGHJKMNPQRSTUVWXYZ';return Array.from({length:4},()=>A[Math.random()*A.length|0]).join('')};
 function lobby(html){$('startbtns').hidden=true;$('lobby').hidden=false;$('lobby').innerHTML=html+'<button class="ghost" id="cancelmp" style="width:100%;margin-top:10px">Cancel</button>';$('cancelmp').onclick=()=>{leaveMp();showStart()}}
 function hostGame(){
