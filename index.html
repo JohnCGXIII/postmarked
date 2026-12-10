@@ -230,13 +230,25 @@ async function findSpot(){
   }
   throw new Error('none');
 }
+let fails=0;
 async function startRound(){
   $('load').hidden=false;$('ltxt').textContent='Finding a random spot on Earth…';
+  let found=false;
   try{
     if(!S.locs[S.round])S.locs[S.round]=await findSpot();
+    found=true;
     await viewer.moveTo(S.locs[S.round].pano);
-    $('load').hidden=true;
-  }catch(e){if(e&&e.message==='auth')return;$('ltxt').textContent='Still looking for street imagery…';setTimeout(startRound,600)}
+    $('load').hidden=true;fails=0;
+  }catch(e){
+    if(e&&e.message==='auth')return;
+    console.warn('Round load failed',found?'(image would not load)':'(no imagery found)',e);
+    if(found){S.locs[S.round]=null;fails++}
+    if(fails>=3){
+      $('ltxt').textContent="Your browser is blocking Mapillary's street images. In Firefox, click the shield icon in the address bar and turn off Enhanced Tracking Protection for this site (or allow it in Facebook Container), then reload.";
+      return;
+    }
+    $('ltxt').textContent='Still looking for street imagery…';setTimeout(startRound,600);
+  }
 }
 $('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)viewer.moveTo(L.pano).catch(()=>{})};
 
