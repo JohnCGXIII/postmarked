@@ -218,15 +218,15 @@ function randomPoint(){
   return {lat:r[0]+Math.random()*(r[1]-r[0]),lng:r[2]+Math.random()*(r[3]-r[2])};
 }
 async function tryOnce(pano){
-  const p=randomPoint(),h=0.05,bbox=[p.lng-h,p.lat-h,p.lng+h,p.lat+h];
+  const p=randomPoint(),h=0.01,bbox=[p.lng-h,p.lat-h,p.lng+h,p.lat+h];
   const list=(await api(bbox,pano)).filter(x=>x.computed_geometry);
   if(!list.length)throw new Error('empty');
   const x=list[Math.floor(Math.random()*list.length)],[lon,lat]=x.computed_geometry.coordinates;
   return {pano:x.id,lat,lon};
 }
 async function findSpot(){
-  for(let wave=0;wave<12;wave++){
-    try{return await Promise.any(Array.from({length:6},()=>tryOnce(wave<6)))}catch(e){if(e&&e.message==='auth')throw e}
+  for(let wave=0;wave<15;wave++){
+    try{return await Promise.any(Array.from({length:10},()=>tryOnce(wave<8)))}catch(e){if(e&&e.message==='auth')throw e}
   }
   throw new Error('none');
 }
