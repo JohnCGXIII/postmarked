@@ -281,7 +281,6 @@ function loadGoogle(){
     window.gm_authFailure=()=>{useG=false;toast('Google refused the Street View key, so this game uses Mapillary.')};
     window.__gmInit=()=>{try{
       gsvc=new google.maps.StreetViewService();
-      gpano=new google.maps.StreetViewPanorama($('gpano'),{addressControl:false,showRoadLabels:false,linksControl:true,clickToGo:true,panControl:false,fullscreenControl:false,motionTracking:false,motionTrackingControl:false,enableCloseButton:false,zoomControl:true,visible:true});
       useG=true;
     }catch(e){useG=false}done()};
     const sc=document.createElement('script');sc.async=true;sc.onerror=done;
@@ -305,6 +304,8 @@ async function findSpotG(){
 function showG(id){
   return new Promise((res,rej)=>{
     $('pano').hidden=true;$('gpano').hidden=false;
+    // create the viewer only once its box is visible, or it draws black until dragged
+    if(!gpano)gpano=new google.maps.StreetViewPanorama($('gpano'),{pano:id,addressControl:false,showRoadLabels:false,linksControl:true,clickToGo:true,panControl:false,fullscreenControl:false,motionTracking:false,motionTrackingControl:false,enableCloseButton:false,zoomControl:true,visible:true});
     const l=google.maps.event.addListenerOnce(gpano,'status_changed',()=>{gpano.getStatus()==='OK'?res():rej(new Error('g'))});
     setTimeout(()=>{google.maps.event.removeListener(l);res()},8000);
     gpano.setPano(id);gpano.setPov({heading:Math.random()*360,pitch:0});gpano.setZoom(0);gpano.setVisible(true);
@@ -312,7 +313,7 @@ function showG(id){
   });
 }
 async function showSpot(L){
-  if(L.src==='g'){if(!gpano)throw new Error('no google');return showG(L.pano)}
+  if(L.src==='g'){if(!gsvc)throw new Error('no google');return showG(L.pano)}
   $('gpano').hidden=true;$('pano').hidden=false;return viewer.moveTo(L.pano);
 }
 const api=async(bbox,pano)=>{
