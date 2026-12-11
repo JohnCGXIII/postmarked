@@ -278,7 +278,8 @@ function loadGoogle(){
   const k=store.gkey||BUILTIN_GKEY;if(!k)return Promise.resolve();
   return new Promise(res=>{
     const done=()=>{clearTimeout(t);res()},t=setTimeout(done,10000);
-    window.gm_authFailure=()=>{useG=false;toast('Google refused the Street View key, so this game uses Mapillary.')};
+    window.gm_authFailure=()=>{useG=false;gsvc=null;toast('Google refused the Street View key, so this game uses Mapillary.');
+      if(S&&S.locs){S.locs=S.locs.map(l=>l&&l.src==='g'?null:l);$('gpano').hidden=true;$('pano').hidden=false;if(S.phase==='guess')startRound()}};
     window.__gmInit=()=>{try{
       gsvc=new google.maps.StreetViewService();
       useG=true;
