@@ -283,8 +283,9 @@ async function tryOnce(pano){
   return {pano:x.id,lat,lon};
 }
 async function findSpot(){
-  for(let wave=0;wave<15;wave++){
-    try{return await Promise.any(Array.from({length:10},()=>tryOnce(wave<8)))}catch(e){if(e&&e.message==='auth')throw e}
+  // 360° panoramas only, so every spot can be turned around; flat photos only as a last resort
+  for(let wave=0;wave<30;wave++){
+    try{return await Promise.any(Array.from({length:10},()=>tryOnce(wave<26)))}catch(e){if(e&&e.message==='auth')throw e}
   }
   throw new Error('none');
 }
