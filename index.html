@@ -32,7 +32,9 @@ h1 svg{width:30px;height:30px;color:var(--red)}
 .chip{min-height:34px;min-width:44px;padding:0 10px;border:1px solid var(--line);border-radius:17px;background:transparent;cursor:pointer;font-weight:700;font-size:14px}
 .strip{height:6px}
 main{position:relative;overflow:hidden;background:#0c0f12}
-#pano{position:absolute;inset:0}
+#pano,#gpano{position:absolute;inset:0}
+#gpano[hidden],#pano[hidden]{display:none}
+main.reveal:not(.peek) #gpano .gmnoprint{display:none}
 .load{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:16px;background:#0c0f12;color:#e8ecef;text-align:center;font-size:15px;z-index:2}
 .load[hidden]{display:none}
 .lbar{width:min(280px,64vw);height:8px;border-radius:4px;background:#262c34;overflow:hidden}
@@ -156,6 +158,7 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
 </header>
 <main id="main">
  <div id="pano"></div>
+ <div id="gpano" hidden></div>
  <div class="toast" id="toast" role="status" aria-live="polite"></div>
  <div class="load" id="load"><div class="lbar"><i class="air"></i></div><span id="ltxt">Finding a random spot on Earth…</span></div>
  <div class="tools"><button id="home">Back to start</button></div>
@@ -213,9 +216,10 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
  </div>
  <div class="keybox" id="keybox" hidden>
   <form class="env air" id="keyform"><div class="in">
-   <h2>Mapillary token</h2>
-   <p>Street views load from Mapillary. Paste a client token from mapillary.com/dashboard/developers (free). It's saved in this browser only.</p>
-   <input id="keyin" autocomplete="off" spellcheck="false" placeholder="MLY|…">
+   <h2>Street view keys</h2>
+   <p>Google Street View is used when a Google Maps key is set; otherwise Mapillary. Keys you enter here are saved in this browser only and override the built-in ones.</p>
+   <input id="gkeyin" autocomplete="off" spellcheck="false" placeholder="Google Maps key (AIza…), optional">
+   <input id="keyin" autocomplete="off" spellcheck="false" placeholder="Mapillary token (MLY|…)">
    <p class="err" id="keyerr"></p>
    <button class="primary" style="width:100%">Start playing</button>
   </div></form>
@@ -233,6 +237,8 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
 const N=5,MAXP=5000,KEY='postmarked-live',MW=1000;
 // Paste your Mapillary client token here so friends can play without their own (client tokens are meant to be public).
 const BUILTIN_KEY='MLY|29687347454194217|a31c1480af40a0b9e5cffdb1f5951a49';
+// Google Maps key (Maps JavaScript API). Restrict it to your site in Google Cloud and set a daily quota. Empty = Mapillary only.
+const BUILTIN_GKEY='';
 // Regions with dense Street View coverage: [latMin, latMax, lonMin, lonMax, weight]
 const REGIONS=[[30,48,-123,-75,6],[43,54,-123,-64,2],[17,30,-110,-90,2],[-30,-5,-55,-35,3],[-40,-25,-68,-58,2],[-42,-20,-73,-69,1],[2,10,-77,-72,1],[-15,-5,-80,-72,1],[36,60,-9,25,7],[55,70,5,30,2],[50,60,30,60,2],[36,41,27,44,1],[31,43,130,145,2],[34,38,126,129,1],[22,25,120,121.8,1],[7,20,98,105,1],[-8,6,100,115,2],[7,18,120,126,1],[10,30,72,88,1],[-34,-23,18,32,2],[-4,4,34,41,1],[-38,-20,115,153,3],[-46,-35,168,178,1],[44,52,-5,8,1],[63,66,-24,-14,1]];
 const CITIES=[[40.7128,-74.006],[34.0522,-118.2437],[41.8781,-87.6298],[29.7604,-95.3698],[33.749,-84.388],[47.6062,-122.3321],[37.7749,-122.4194],[25.7617,-80.1918],[39.7392,-104.9903],[42.3601,-71.0589],[43.6532,-79.3832],[45.5017,-73.5673],[49.2827,-123.1207],[19.4326,-99.1332],[20.6597,-103.3496],[-23.5505,-46.6333],[-22.9068,-43.1729],[-34.6037,-58.3816],[-33.4489,-70.6693],[-12.0464,-77.0428],[4.711,-74.0721],[51.5074,-0.1278],[53.4808,-2.2426],[55.9533,-3.1883],[53.3498,-6.2603],[48.8566,2.3522],[45.764,4.8357],[43.2965,5.3698],[52.52,13.405],[48.1351,11.582],[50.1109,8.6821],[53.5511,9.9937],[52.3676,4.9041],[50.8503,4.3517],[40.4168,-3.7038],[41.3851,2.1734],[38.7223,-9.1393],[41.9028,12.4964],[45.4642,9.19],[40.8518,14.2681],[48.2082,16.3738],[47.3769,8.5417],[50.0755,14.4378],[52.2297,21.0122],[47.4979,19.0402],[59.3293,18.0686],[59.9139,10.7522],[55.6761,12.5683],[60.1699,24.9384],[44.4268,26.1025],[37.9838,23.7275],[41.0082,28.9784],[55.7558,37.6173],[59.9343,30.3351],[50.4501,30.5234],[35.6762,139.6503],[34.6937,135.5023],[43.0618,141.3545],[37.5665,126.978],[35.1796,129.0756],[25.033,121.5654],[22.3193,114.1694],[13.7563,100.5018],[1.3521,103.8198],[3.139,101.6869],[14.5995,120.9842],[-6.2088,106.8456],[10.8231,106.6297],[21.0278,105.8342],[28.6139,77.209],[19.076,72.8777],[12.9716,77.5946],[-33.8688,151.2093],[-37.8136,144.9631],[-27.4698,153.0251],[-31.9505,115.8605],[-36.8485,174.7633],[-41.2865,174.7762],[-33.9249,18.4241],[-26.2041,28.0473],[-1.2921,36.8219],[6.5244,3.3792],[5.6037,-0.187],[30.0444,31.2357],[33.5731,-7.5898],[32.0853,34.7818],[25.2048,55.2708],[24.7136,46.6753],[39.9334,32.8597],[-25.4284,-49.2733],[-15.7939,-47.8828],[64.1466,-21.9426]];
@@ -247,7 +253,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let store={};try{store=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
 const main=$('main'),dock=$('dock');
-let S=null,viewer=null;
+let S=null,viewer=null,gpano=null,gsvc=null,useG=false;
 const total=()=>S.results.reduce((s,r)=>s+r.p,0);
 const R=6371.0088,rad=Math.PI/180;
 const dist=(a,b)=>{const dLat=(b[1]-a[1])*rad,dLon=(b[0]-a[0])*rad,h=Math.sin(dLat/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dLon/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(h)))};
@@ -255,15 +261,50 @@ const points=d=>d<0.05?MAXP:Math.round(MAXP*Math.exp(-d/MODES[(S&&S.mode)||'worl
 const dfmt=d=>{const mi=store.unit==='mi',v=mi?d*0.621371:d;return (v<1?'under 1':fmt(v))+(mi?' mi':' km')};
 
 /* Mapillary token + loading */
-function askKey(msg){$('keybox').hidden=false;$('keyin').value=store.key||'';$('keyerr').textContent=msg||'';$('keyin').focus()}
-$('keyform').onsubmit=e=>{e.preventDefault();const k=$('keyin').value.trim();if(k)store.key=k;else delete store.key;save();location.reload()};
+function askKey(msg){$('keybox').hidden=false;$('keyin').value=store.key||'';$('gkeyin').value=store.gkey||'';$('keyerr').textContent=msg||'';$('keyin').focus()}
+$('keyform').onsubmit=e=>{e.preventDefault();const k=$('keyin').value.trim(),g=$('gkeyin').value.trim();if(k)store.key=k;else delete store.key;if(g)store.gkey=g;else delete store.gkey;save();location.reload()};
 $('keybtn').onclick=()=>askKey();
 function loadViewer(){
   const key=store.key||BUILTIN_KEY;
   if(!key)return askKey();
   if(!window.mapillary)return askKey('The street-view player could not load. Check your connection.');
   try{viewer=new mapillary.Viewer({accessToken:key,container:'pano',component:{cover:false,sequence:false,image:true,direction:true,zoom:true}})}catch(e){return askKey('Mapillary refused that token.')}
-  showStart();
+  loadGoogle().finally(showStart);
+}
+/* Google Street View (used first when a key is set; Mapillary is the fallback) */
+function loadGoogle(){
+  const k=store.gkey||BUILTIN_GKEY;if(!k)return Promise.resolve();
+  return new Promise(res=>{
+    const done=()=>{clearTimeout(t);res()},t=setTimeout(done,10000);
+    window.gm_authFailure=()=>{useG=false;toast('Google refused the Street View key, so this game uses Mapillary.')};
+    window.__gmInit=()=>{try{
+      gsvc=new google.maps.StreetViewService();
+      gpano=new google.maps.StreetViewPanorama($('gpano'),{addressControl:false,showRoadLabels:false,linksControl:true,clickToGo:true,panControl:false,fullscreenControl:false,motionTracking:false,motionTrackingControl:false,enableCloseButton:false,zoomControl:true,visible:true});
+      useG=true;
+    }catch(e){useG=false}done()};
+    const sc=document.createElement('script');sc.async=true;sc.onerror=done;
+    sc.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(k)}&callback=__gmInit&loading=async&v=weekly`;
+    document.head.appendChild(sc);
+  });
+}
+function gRadius(){const m=MODES[S.mode];return S.mode==='world'?50000:S.mode==='cities'?1500:Math.round(Math.min(30000,Math.max(400,m.scale*150)))}
+function gTry(){
+  const p=MODES[S.mode].pick();
+  return gsvc.getPanorama({location:p,radius:gRadius(),sources:[google.maps.StreetViewSource.GOOGLE],preference:google.maps.StreetViewPreference.NEAREST})
+    .then(({data})=>{if(!data||!data.location||!data.links||!data.links.length)throw new Error('empty');const ll=data.location.latLng;return {pano:data.location.pano,lat:ll.lat(),lon:ll.lng(),src:'g'}});
+}
+async function findSpotG(){for(let w=0;w<6;w++){try{return await Promise.any(Array.from({length:5},gTry))}catch(e){}}throw new Error('none')}
+function showG(id){
+  return new Promise((res,rej)=>{
+    $('pano').hidden=true;$('gpano').hidden=false;
+    const l=google.maps.event.addListenerOnce(gpano,'status_changed',()=>{gpano.getStatus()==='OK'?res():rej(new Error('g'))});
+    setTimeout(()=>{google.maps.event.removeListener(l);res()},8000);
+    gpano.setPano(id);gpano.setPov({heading:Math.random()*360,pitch:0});gpano.setZoom(0);
+  });
+}
+async function showSpot(L){
+  if(L.src==='g'){if(!gpano)throw new Error('no google');return showG(L.pano)}
+  $('gpano').hidden=true;$('pano').hidden=false;return viewer.moveTo(L.pano);
 }
 const api=async(bbox,pano)=>{
   const u=`https://graph.mapillary.com/images?access_token=${encodeURIComponent(store.key||BUILTIN_KEY)}&fields=id,computed_geometry,is_pano&limit=20&bbox=${bbox.join(',')}${pano?'&is_pano=true':''}`;
@@ -283,6 +324,7 @@ async function tryOnce(pano){
   return {pano:x.id,lat,lon};
 }
 async function findSpot(){
+  if(useG){try{return await findSpotG()}catch(e){}}
   // 360° panoramas only, so every spot can be turned around; flat photos only as a last resort
   for(let wave=0;wave<30;wave++){
     try{return await Promise.any(Array.from({length:10},()=>tryOnce(wave<26)))}catch(e){if(e&&e.message==='auth')throw e}
@@ -296,7 +338,7 @@ async function startRound(){
   try{
     if(!S.locs[S.round])S.locs[S.round]=await findSpot();
     found=true;
-    await viewer.moveTo(S.locs[S.round].pano);
+    await showSpot(S.locs[S.round]);
     $('load').hidden=true;fails=0;
   }catch(e){
     if(e&&e.message==='auth')return;
@@ -309,7 +351,7 @@ async function startRound(){
     $('ltxt').textContent='Still looking for street imagery…';setTimeout(startRound,600);
   }
 }
-$('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)viewer.moveTo(L.pano).catch(()=>{})};
+$('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)showSpot(L).catch(()=>{})};
 
 /* map: OpenFreeMap vector streets with English/romanized labels (roads, towns, labels) via Leaflet; country shapes only name your pin */
 let glMap=null,lmap=null,layer=null,feats=[],mapReady=false;
