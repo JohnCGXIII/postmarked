@@ -307,7 +307,8 @@ function showG(id){
     $('pano').hidden=true;$('gpano').hidden=false;
     const l=google.maps.event.addListenerOnce(gpano,'status_changed',()=>{gpano.getStatus()==='OK'?res():rej(new Error('g'))});
     setTimeout(()=>{google.maps.event.removeListener(l);res()},8000);
-    gpano.setPano(id);gpano.setPov({heading:Math.random()*360,pitch:0});gpano.setZoom(0);
+    gpano.setPano(id);gpano.setPov({heading:Math.random()*360,pitch:0});gpano.setZoom(0);gpano.setVisible(true);
+    [50,400,1200].forEach(ms=>setTimeout(()=>google.maps.event.trigger(gpano,'resize'),ms));
   });
 }
 async function showSpot(L){
