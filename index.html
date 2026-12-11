@@ -6,6 +6,7 @@
 <title>Postmarked Live</title>
 <link rel="stylesheet" href="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Special+Elite&display=swap" rel="stylesheet">
@@ -222,6 +223,8 @@ main.reveal:not(.peek) #pano [class*="mapillary-direction"]{display:none}
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js"></script>
 <script src="https://unpkg.com/mapillary-js@4.1.2/dist/mapillary.js"></script>
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
@@ -307,18 +310,25 @@ async function startRound(){
 }
 $('home').onclick=()=>{const L=S&&S.locs[S.round];if(L)viewer.moveTo(L.pano).catch(()=>{})};
 
-/* map: Esri street tiles with English labels (roads, towns, labels) via Leaflet; country shapes only name your pin */
-let lmap=null,layer=null,feats=[],mapReady=false;
+/* map: OpenFreeMap vector streets with English/romanized labels (roads, towns, labels) via Leaflet; country shapes only name your pin */
+let glMap=null,lmap=null,layer=null,feats=[],mapReady=false;
 async function initMap(){
   const msg=$('mapmsg');
   if(!window.L){msg.textContent='The map could not load. Check your connection, then reload.';return}
   lmap=L.map('lmap',{worldCopyJump:true,minZoom:1,maxZoom:18,zoomSnap:0.25,attributionControl:true}).setView([25,0],1);
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(lmap);
+  if(window.maplibregl&&L.maplibreGL){
+    // OpenFreeMap vector map (free, no key); labels switched to English, then romanized, then local
+    const gl=L.maplibreGL({style:'https://tiles.openfreemap.org/styles/liberty',attribution:'&copy; <a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(lmap);
+    const ml=gl.getMaplibreMap();glMap=ml;const EN=['coalesce',['get','name:en'],['get','name_en'],['get','name:latin'],['get','name']];
+    ml.on('styledata',()=>{for(const l of ml.getStyle().layers||[])if(l.type==='symbol'&&l.layout&&l.layout['text-field']&&!l.__en){try{ml.setLayoutProperty(l.id,'text-field',EN);l.__en=1}catch(e){}}});
+  }else{
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'}).addTo(lmap);
+  }
   layer=L.layerGroup().addTo(lmap);
   lmap.on('click',e=>onMapClick(e.latlng.wrap()));
   lmap.on('movestart',()=>dock.classList.add('hold'));lmap.on('moveend',()=>setTimeout(()=>dock.classList.remove('hold'),400));
   const fitMin=()=>{const el=$('lmap');lmap.setMinZoom(Math.max(1,Math.ceil(Math.log2(Math.max(el.clientHeight,el.clientWidth/2,256)/256)*4)/4))};fitMin();
-  new ResizeObserver(()=>{lmap.invalidateSize();fitMin()}).observe($('lmap'));
+  new ResizeObserver(()=>{lmap.invalidateSize();if(glMap)glMap.resize();fitMin()}).observe($('lmap'));
   msg.hidden=true;mapReady=true;if(S){drawOv();fitView(false)}
   try{const topo=await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json')).json();feats=topojson.feature(topo,topo.objects.countries).features.filter(f=>f.geometry)}catch(e){}
 }
@@ -554,8 +564,9 @@ function joinGame(e){
 }
 $('namein').value=store.name||'';
 function setCustom(c){
-  const [[w,so],[e,n]]=c.bounds;
-  MODES.custom={label:c.label,scale:c.scale,h:c.scale<100?0.01:0.01,bounds:c.bounds,pick:()=>({lat:so+Math.random()*(n-so),lng:w+Math.random()*(e-w)})};
+  const [[w,so],[e,n]]=c.bounds,shape=c.shape;
+  const pick=()=>{for(let i=0;i<60;i++){const p={lat:so+Math.random()*(n-so),lng:w+Math.random()*(e-w)};if(!shape||d3.geoContains(shape,[p.lng,p.lat]))return p}return{lat:(so+n)/2,lng:(w+e)/2}};
+  MODES.custom={label:c.label,scale:c.scale,h:0.01,bounds:c.bounds,pick};
   $('custombtn').textContent=c.label.length>12?c.label.slice(0,11)+'…':c.label;$('custombtn').title=c.label;
 }
 $('custombtn').onclick=()=>{$('placeform').hidden=false;$('placein').focus();if(MODES.custom)pickMode('custom')};
@@ -563,14 +574,21 @@ $('placeform').onsubmit=async e=>{
   e.preventDefault();const q=$('placein').value.trim();if(!q)return;
   $('placemsg').textContent='Searching…';
   try{
-    const r=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(q)}`)).json();
+    const r=await (await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&polygon_geojson=1&polygon_threshold=0.005&q=${encodeURIComponent(q)}`)).json();
     if(!r.length){$('placemsg').textContent='No place found with that name.';return}
-    let [so,n,w,e]=r[0].boundingbox.map(Number);
+    let [so,n,w,e]=r[0].boundingbox.map(Number),shape=null;
+    const gj=r[0].geojson;
+    if(gj&&(gj.type==='Polygon'||gj.type==='MultiPolygon')){
+      // keep only the piece holding the place's centre (else the biggest), so far-off islands don't stretch the area
+      const parts=gj.type==='Polygon'?[gj.coordinates]:gj.coordinates,ctr=[+r[0].lon,+r[0].lat];
+      let best=null,ba=-1;for(const c of parts){let f={type:'Polygon',coordinates:c},a=d3.geoArea(f);if(a>2*Math.PI){f={type:'Polygon',coordinates:c.map(r=>r.slice().reverse())};a=d3.geoArea(f)}if(d3.geoContains(f,ctr))a+=10;if(a>ba){ba=a;best=f}}
+      if(best){shape=best;const b=d3.geoBounds(best);if(b[1][0]>b[0][0]){[w,so]=b[0];[e,n]=b[1]}}
+    }
     // small places (a town) get widened a little so there's somewhere to explore
     const minSpan=0.08;if(n-so<minSpan){const c=(n+so)/2;so=c-minSpan/2;n=c+minSpan/2}if(e-w<minSpan){const c=(e+w)/2;w=c-minSpan/2;e=c+minSpan/2}
     const diag=dist([w,so],[e,n]),scale=Math.max(2,Math.min(1500,diag/4));
     const label=(r[0].name||q).slice(0,40);
-    setCustom({label,scale,bounds:[[w,so],[e,n]]});pickMode('custom');
+    setCustom({label,scale,bounds:[[w,so],[e,n]],shape});pickMode('custom');
     $('placemsg').textContent=`Playing in ${r[0].display_name.split(',').slice(0,2).join(',')}.`;
   }catch(err){$('placemsg').textContent='Search failed. Check your connection.'}
 };
